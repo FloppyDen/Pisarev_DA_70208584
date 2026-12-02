@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/storage/feedback.jsonl
+ml/model/
+ml/datasets/
+.ipynb_checkpoints/
+.idea/
+.vscode/
