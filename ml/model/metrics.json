@@ -1,0 +1,55 @@
+{
+  "students": 700,
+  "pairs": 7000,
+  "positives": 700,
+  "negatives": 6300,
+  "dataset": "/home/user/nir-matcher/ml/datasets/students.csv",
+  "programs_csv": "/home/user/nir-matcher/backend/data/programs.csv",
+  "cv_folds": [
+    {
+      "fold": 1,
+      "f1": 0.9386,
+      "auc": 0.9984
+    },
+    {
+      "fold": 2,
+      "f1": 0.9104,
+      "auc": 0.9971
+    },
+    {
+      "fold": 3,
+      "f1": 0.922,
+      "auc": 0.9969
+    },
+    {
+      "fold": 4,
+      "f1": 0.9583,
+      "auc": 0.9986
+    },
+    {
+      "fold": 5,
+      "f1": 0.9388,
+      "auc": 0.9982
+    }
+  ],
+  "oof_auc": 0.9978,
+  "oof_average_precision": 0.9783,
+  "oof_f1": 0.9337,
+  "feature_importance": {
+    "req_coverage": 0.0045,
+    "tags_precision": 0.987,
+    "gpa_margin": 0.007,
+    "gpa_ok": 0.0,
+    "year_norm": 0.0008,
+    "tier_ordinal": 0.0008
+  },
+  "neighbor_loo": {
+    "students": 700,
+    "k": 10,
+    "neighbor_recall_at_1": 0.9786,
+    "neighbor_recall_at_3": 1.0,
+    "baseline_random_at_1": 0.1
+  },
+  "trained_at": "2026-12-03T19:15:41",
+  "model_name": "gradient-boosting-v1"
+}

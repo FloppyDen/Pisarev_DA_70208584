@@ -1,165 +1,130 @@
-"""Pydantic-модели: контракт между Streamlit-клиентом и FastAPI (Шаги 3 и 13)."""
+"""Схемы API (pydantic): контракт между Streamlit-клиентом и FastAPI.
 
-from typing import Dict, List, Optional
+Профиль ученика строго по датасету студентов:
+  education_tier, education_year, gpa, program_tags.
+"""
+
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-# --- Справочники (публикуются клиенту через GET /api/meta) ---
-SCIENCE_FIELDS = (
-    "Технические науки",
-    "Естественные науки",
-    "Медицинские науки",
-    "Гуманитарные науки",
-    "Социальные науки",
-)
-DEGREES = ("бакалавриат", "магистратура", "аспирантура", "любая")
-REGIONS = ("Москва", "Санкт-Петербург", "Новосибирск", "Казань", "любой")
-EMPLOYMENTS = ("полная", "частичная", "удаленная", "любая")
+TIERS = ("undergraduate", "graduate", "postgraduate")
+YEARS = (1, 2, 3, 4)
 
 
-class Filters(BaseModel):
-    """Жёсткие фильтры выдачи (часть Шага 1)."""
+class StudentProfile(BaseModel):
+    """Анкета ученика — поля из students.csv, других в форме нет."""
 
-    degree: Optional[str] = None      # степень ученика
-    region: Optional[str] = None      # регион
-    employment: Optional[str] = None  # занятость
+    education_tier: str = Field(description="undergraduate | graduate | postgraduate")
+    education_year: int = Field(ge=1, le=4, description="курс 1–4")
+    gpa: float = Field(ge=0.0, le=4.0, description="средний балл 0–4")
+    program_tags: List[str] = Field(default_factory=list, description="теги навыков/интересов")
 
-    @field_validator("*", mode="before")
+    @field_validator("education_tier")
     @classmethod
-    def _empty_to_none(cls, v):
-        if isinstance(v, str):
-            v = v.strip()
-            return v or None
+    def _tier(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in TIERS:
+            raise ValueError(f"education_tier должен быть одним из {TIERS}")
         return v
 
-
-class SearchRequest(BaseModel):
-    """Шаг 1: что присылает клиент после валидации формы."""
-
-    query_topic: str = Field(min_length=3, max_length=500, description="Тема/интересы НИР")
-    keywords: List[str] = Field(default_factory=list)
-    science_field: Optional[str] = None
-    skills: Dict[str, int] = Field(default_factory=dict, description="навык → самооценка 0–100")
-    filters: Filters = Field(default_factory=Filters)
-
-    @field_validator("query_topic")
+    @field_validator("program_tags")
     @classmethod
-    def _topic(cls, v: str) -> str:
-        v = " ".join(v.split())
-        if len(v) < 3:
-            raise ValueError("Тема запроса слишком короткая (минимум 3 символа)")
-        return v
-
-    @field_validator("keywords")
-    @classmethod
-    def _keywords(cls, v: List[str]) -> List[str]:
+    def _tags(cls, v: List[str]) -> List[str]:
         out: List[str] = []
-        for k in v:
-            k = k.strip()
-            if k and k not in out:
-                out.append(k)
-        return out[:30]
-
-    @field_validator("skills")
-    @classmethod
-    def _skills(cls, v: Dict[str, int]) -> Dict[str, int]:
-        out: Dict[str, int] = {}
-        for name, score in v.items():
-            name = str(name).strip()
-            if not name:
-                continue
-            try:
-                score = int(round(float(score)))
-            except (TypeError, ValueError):
-                raise ValueError(f"Оценка навыка «{name}» должна быть числом 0–100")
-            if not 0 <= score <= 100:
-                raise ValueError(f"Оценка навыка «{name}» должна быть в диапазоне 0–100")
-            out[name] = score
-        if len(out) > 30:
-            raise ValueError("Максимум 30 навыков")
+        for t in v:
+            t = t.strip().lower()
+            if t and t not in out:
+                out.append(t)
+        if not out:
+            raise ValueError("Нужен хотя бы один тег в профиле (min 1)")
+        if len(out) > 34:
+            raise ValueError("Максимум 34 тега")
         return out
 
 
-class ProjectModel(BaseModel):
-    """Запись в БД проектов (блок «База данных» диаграммы).
+class MatchRequest(BaseModel):
+    """Шаг 1: запрос на подбор программ под анкету ученика."""
 
-    required_skills: навык → важность 0–100.
-    degrees == [] или ["любая"] — проект доступен любой степени.
-    """
-
-    id: int
-    title: str
-    description: str = ""
-    science_field: str = ""
-    keywords: List[str] = Field(default_factory=list)
-    required_skills: Dict[str, int] = Field(default_factory=dict)
-    competencies: List[str] = Field(default_factory=list)
-    degrees: List[str] = Field(default_factory=list)
-    region: str = "любой"
-    employment: str = "любая"
-    is_open: bool = True
+    student: StudentProfile
+    # uuid реального ученика из students.csv, чей профиль взят за основу:
+    # его самого исключаем из соседей, иначе сравнение выродится в тавтологию.
+    exclude_uuid: Optional[str] = None
 
 
-class SkillMatchInfo(BaseModel):
-    """Навык из требований проекта глазами ученика."""
+class NeighborStudent(BaseModel):
+    """Реальный ученик из students.csv, похожий на запрос."""
 
-    name: str
-    student: int = 0   # оценка ученика (0 — навыка нет)
-    required: int = 0  # важность навыка в проекте
+    uuid: str
+    program_id: str
+    education_tier: str
+    education_year: int
+    gpa: float
+    similarity: float
+    shared_tags: List[str] = Field(default_factory=list)
 
 
 class FeatureContribution(BaseModel):
-    """Вклад признака в итоговый скор (заготовка под SHAP, Фаза 3)."""
+    """Вклад признака в скор (заготовка под SHAP)."""
 
     feature: str
     value: float
     contribution: float
 
 
-class MatchedProject(BaseModel):
-    """Шаг 12: карточка проекта в итоговой выдаче."""
+class ProgramCard(BaseModel):
+    """Шаг 12: карточка программы в итоговой выдаче."""
 
-    project_id: int
-    title: str
-    description: str = ""
-    science_field: str = ""
-    keywords: List[str] = Field(default_factory=list)
-    region: str = ""
-    employment: str = ""
-    degrees: List[str] = Field(default_factory=list)
-    is_open: bool = True
-    match_score: float          # 0..1 (Шаг 10)
-    match_percent: int          # человекочитаемый процент
-    text_similarity: float      # косинус TF-IDF (Шаг 7)
-    skill_match_score: float    # покрытие навыков (Шаг 9)
-    matched_skills: List[SkillMatchInfo] = Field(default_factory=list)
-    missing_skills: List[SkillMatchInfo] = Field(default_factory=list)
+    program_id: str
+    program_name: str
+    skill_requirements: List[str] = Field(default_factory=list)
+    minimum_admission_gpa: float
+    match_score: float           # 0..1 — вероятность соответствия
+    match_percent: int           # человекочитаемо
+    ranker: str
+    matched_tags: List[str] = Field(default_factory=list)
+    missing_tags: List[str] = Field(default_factory=list)
+    extra_tags: List[str] = Field(default_factory=list)
+    features: dict = Field(default_factory=dict)
     explanation: List[FeatureContribution] = Field(default_factory=list)
+    neighbor_support: int = 0        # сколько из k похожих реальных учеников на этой программе
+    neighbor_share: float = 0.0      # их доля, 0..1 — «голос реальных данных»
 
 
-class SearchMeta(BaseModel):
-    """Служебная информация о прогоне конвейера."""
+class MatchMeta(BaseModel):
+    """Служебная информация о прогоне."""
 
-    candidates_found: int                        # Шаг 7/8
-    relaxed_filters: List[str] = Field(default_factory=list)
-    dropped_closed: int = 0                      # Шаг 11
-    ranker: str                                  # имя ранжировщика (Шаг 10)
+    ranker: str
+    model_kind: str
+    model_trained_on: Optional[str] = None
+    students_in_dataset: int = 0
+    programs_count: int = 0
     elapsed_ms: float
+    neighbor_k: int = 0
+    neighbor_blend: float = 0.0
+    neighbors: List[NeighborStudent] = Field(default_factory=list)
 
 
-class SearchResponse(BaseModel):
+class MatchResponse(BaseModel):
     """Шаг 13: JSON-ответ браузеру."""
 
-    items: List[MatchedProject] = Field(default_factory=list)
-    meta: SearchMeta
+    items: List[ProgramCard] = Field(default_factory=list)
+    meta: MatchMeta
 
 
 class FeedbackRequest(BaseModel):
     """Шаг 15: оценка выдачи пользователем (релевантно / нерелевантно)."""
 
-    project_id: int
+    program_id: str
     relevant: bool
-    query_topic: str = ""
-    keywords: List[str] = Field(default_factory=list)
-    skills: Dict[str, int] = Field(default_factory=dict)
+    student: Optional[StudentProfile] = None
     comment: str = ""
+
+
+class TrainInfo(BaseModel):
+    """Шаг 16: информация о последнем обучении модели."""
+
+    status: str
+    model_name: str
+    trained_on: str
+    metrics: dict

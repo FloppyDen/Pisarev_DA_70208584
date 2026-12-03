@@ -1,9 +1,8 @@
-"""Точка входа FastAPI (Шаги 3, 13, 15).
+"""Точка входа FastAPI (Шаги 3, 13, 15, 16).
 
 Запуск (из корня проекта):
     uvicorn backend.main:app --reload --port 8000
-
-Swagger UI: http://localhost:8000/docs
+Swagger: http://localhost:8000/docs
 """
 
 from contextlib import asynccontextmanager
@@ -12,24 +11,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, pipeline
-from .config import API_DESCRIPTION, API_TITLE, API_VERSION
-from .schemas import (
-    DEGREES,
-    EMPLOYMENTS,
-    REGIONS,
-    SCIENCE_FIELDS,
-    FeedbackRequest,
-    SearchRequest,
-    SearchResponse,
-)
-from .services import vectorizer
+from .config import API_DESCRIPTION, API_TITLE, API_VERSION, METRICS_FILE, STUDENTS_CSV
+from .schemas import FeedbackRequest, MatchRequest, MatchResponse, TrainInfo
+from .services import neighbors, ranking
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Шаг 6: строим векторный индекс по корпусу при старте сервиса
-    projects = db.load_projects()
-    vectorizer.build_index(projects)
+    db.load_programs()                      # БД программ в кэш
+    db.load_tag_vocabulary()                # словарь тегов для формы
+    model_name = ranking.registry.load_from_disk()   # ML-модель с диска
+    print(f"[startup] active ranker: {model_name}")
     yield
 
 
@@ -40,8 +32,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Streamlit ходит на бэкенд серверным кодом (requests), поэтому CORS не обязателен,
-# но пригодится, если позже появится браузерный клиент.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -52,44 +42,107 @@ app.add_middleware(
 
 @app.get("/api/health", tags=["service"])
 def health() -> dict:
-    """Проверка живости + размер индекса."""
-    return {"status": "ok", "version": API_VERSION, "projects_indexed": vectorizer.index_size()}
+    model = ranking.get_model()
+    return {
+        "status": "ok",
+        "version": API_VERSION,
+        "ranker": model.name,
+        "model_kind": model.kind,
+        "programs": len(db.load_programs()),
+        "tags": len(db.load_tag_vocabulary()),
+    }
 
 
 @app.get("/api/meta", tags=["service"])
 def meta() -> dict:
-    """Справочники для формы клиента (Шаг 1)."""
+    """Справочники для формы опроса: только поля из датасета студентов."""
     return {
-        "science_fields": list(SCIENCE_FIELDS),
-        "degrees": list(DEGREES),
-        "regions": list(REGIONS),
-        "employments": list(EMPLOYMENTS),
+        "tiers": ["undergraduate", "graduate", "postgraduate"],
+        "years": [1, 2, 3, 4],
+        "tags": db.load_tag_vocabulary(),
+        "programs": [
+            {"program_id": p["program_id"], "program_name": p["program_name"]}
+            for p in db.load_programs()
+        ],
     }
 
 
-@app.get("/api/projects", tags=["db"])
-def projects() -> list:
-    """Дамп БД проектов — для отладки и сверки данных."""
-    return db.load_projects()
+@app.get("/api/students", tags=["service"])
+def students() -> dict:
+    """Реальные записи из students.csv — для выбора профиля и для сравнения."""
+    corpus = neighbors.load_corpus()
+    names = {p["program_id"]: p["program_name"] for p in db.load_programs()}
+    return {
+        "count": len(corpus),
+        "source": str(STUDENTS_CSV),
+        "items": [
+            {
+                "uuid": r["uuid"],
+                "program_id": r["program_id"],
+                "program_name": names.get(r["program_id"], r["program_id"]),
+                "education_tier": r["education_tier"],
+                "education_year": int(r["education_year"]),
+                "gpa": float(r["gpa"]),
+                "program_tags": sorted(r["tags"]),
+            }
+            for r in corpus
+        ],
+    }
 
 
-@app.post("/api/search", response_model=SearchResponse, tags=["search"])
-def search(request: SearchRequest) -> SearchResponse:
-    """Шаги 4–12: полный конвейер подбора под профиль ученика."""
-    try:
-        return pipeline.run_search(request)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+@app.post("/api/match", response_model=MatchResponse, tags=["match"])
+def match(request: MatchRequest) -> MatchResponse:
+    """Шаги 4–12: оценка соответствия ученика каждой НИР-программе."""
+    return pipeline.run_match(request.student, exclude_uuid=request.exclude_uuid)
 
 
 @app.post("/api/feedback", tags=["feedback"])
 def feedback(payload: FeedbackRequest) -> dict:
-    """Шаг 15: сохраняем оценку релевантности для будущего дообучения (Шаг 16)."""
-    db.append_feedback(payload.model_dump())
+    """Шаг 15: оценка релевантности — топливо для дообучения (Шаг 16)."""
+    record = {
+        "program_id": payload.program_id,
+        "relevant": payload.relevant,
+        "comment": payload.comment,
+    }
+    if payload.student is not None:
+        record["student"] = payload.student.model_dump()
+    db.append_feedback(record)
     return {"ok": True, "stats": db.feedback_stats()}
 
 
 @app.get("/api/feedback/stats", tags=["feedback"])
 def feedback_stats() -> dict:
-    """Сколько размеченных пар уже накоплено."""
     return db.feedback_stats()
+
+
+@app.get("/api/model/info", tags=["model"])
+def model_info() -> dict:
+    """Какая модель активна, когда обучена, метрики."""
+    model = ranking.get_model()
+    info = {
+        "name": model.name,
+        "kind": model.kind,
+        "trained_on": getattr(model, "trained_on", None),
+    }
+    if METRICS_FILE.exists():
+        import json
+
+        info["metrics"] = json.loads(METRICS_FILE.read_text(encoding="utf-8"))
+        info["metrics_path"] = str(METRICS_FILE)
+    if STUDENTS_CSV.exists():
+        info["students_csv"] = str(STUDENTS_CSV)
+        with STUDENTS_CSV.open(encoding="utf-8") as fh:
+            info["students_in_dataset"] = sum(1 for _ in fh) - 1
+    return info
+
+
+@app.post("/api/model/reload", tags=["model"])
+def model_reload() -> dict:
+    """Шаг 16: перезагрузить модель с диска (после переобучения)."""
+    name = ranking.registry.load_from_disk()
+    if name == "heuristic-linear-v1":
+        raise HTTPException(
+            status_code=404,
+            detail="Обученной модели нет: сначала запустите ml/train.py (python -m ml.train)",
+        )
+    return {"ok": True, "ranker": name}

@@ -1,0 +1,39 @@
+{
+  "dataset": "ml/datasets/students.csv",
+  "students": 700,
+  "programs": 10,
+  "protocol": "5-fold StratifiedGroupKFold по uuid, k-NN только по train-части",
+  "neighbor_blend": 0.25,
+  "metrics": {
+    "blend": {
+      "recall_at_1": 0.9729,
+      "recall_at_3": 1.0,
+      "mrr": 0.9864,
+      "ndcg_at_5": 0.99
+    },
+    "model": {
+      "recall_at_1": 0.9786,
+      "recall_at_3": 1.0,
+      "mrr": 0.989,
+      "ndcg_at_5": 0.9919
+    },
+    "knn": {
+      "recall_at_1": 0.9757,
+      "recall_at_3": 1.0,
+      "mrr": 0.9879,
+      "ndcg_at_5": 0.991
+    },
+    "coverage": {
+      "recall_at_1": 0.9743,
+      "recall_at_3": 1.0,
+      "mrr": 0.9864,
+      "ndcg_at_5": 0.9899
+    },
+    "random": {
+      "recall_at_1": 0.1,
+      "recall_at_3": 0.3,
+      "mrr": 0.1,
+      "ndcg_at_5": 0.1
+    }
+  }
+}

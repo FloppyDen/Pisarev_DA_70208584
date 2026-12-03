@@ -1,0 +1,145 @@
+"""Смоук-тест: данные берутся из CSV, сравнение идёт с реальными учениками.
+
+Запуск (из корня проекта):
+    python -m tests.smoke_test
+"""
+
+import csv
+import sys
+import threading
+import time
+from pathlib import Path
+
+import requests
+import uvicorn
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from backend.config import STUDENTS_CSV  # noqa: E402
+from backend.main import app as fastapi_app  # noqa: E402
+
+PORT = 8098
+BASE = f"http://127.0.0.1:{PORT}"
+
+
+def post(path: str, payload: dict):
+    return requests.post(f"{BASE}{path}", json=payload, timeout=30)
+
+
+def match(student: dict, exclude_uuid: str | None = None):
+    payload = {"student": student}
+    if exclude_uuid:
+        payload["exclude_uuid"] = exclude_uuid
+    resp = post("/api/match", payload)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def csv_students() -> list:
+    with STUDENTS_CSV.open(encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def main() -> int:
+    config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=PORT, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(80):
+        try:
+            if requests.get(f"{BASE}/api/health", timeout=2).status_code == 200:
+                break
+        except requests.RequestException:
+            time.sleep(0.2)
+
+    ok = True
+
+    def check(label: str, condition: bool, detail: str = ""):
+        nonlocal ok
+        ok &= bool(condition)
+        print(f"   {'OK ' if condition else 'FAIL'} {label}" + (f" — {detail}" if detail else ""))
+
+    rows = csv_students()
+
+    print("1. health")
+    h = requests.get(f"{BASE}/api/health").json()
+    print("  ", h)
+    check("модель обучена, а не эвристика", h["model_kind"] == "ml", h["ranker"])
+    check("10 программ", h["programs"] == 10)
+
+    print("\n2. /api/students — реальные строки из CSV")
+    data = requests.get(f"{BASE}/api/students").json()
+    print(f"   путь: {data['source']} · записей: {data['count']}")
+    check("количество совпадает с CSV", data["count"] == len(rows), f"{data['count']} vs {len(rows)}")
+    by_uuid = {s["uuid"]: s for s in data["items"]}
+    sample = rows[0]
+    api_sample = by_uuid.get(sample["uuid"])
+    check("uuid из CSV есть в API", api_sample is not None)
+    check(
+        "поля совпадают с CSV",
+        api_sample is not None
+        and api_sample["program_id"] == sample["program_id"]
+        and abs(api_sample["gpa"] - float(sample["gpa"])) < 1e-9
+        and int(api_sample["education_year"]) == int(sample["education_year"]),
+        f"{api_sample and api_sample['program_id']}",
+    )
+
+    print("\n3. Запрос профилем реального ученика (+ exclude_uuid)")
+    target = rows[7]
+    profile = {
+        "education_tier": target["education_tier"],
+        "education_year": int(target["education_year"]),
+        "gpa": float(target["gpa"]),
+        "program_tags": target["program_tags"].split("|"),
+    }
+    r = match(profile, exclude_uuid=target["uuid"])
+    top = r["items"][0]
+    print(f"   ученик {target['uuid'][:8]} ({target['program_id']}) → топ-1: {top['program_id']} {top['match_percent']}%")
+    check("топ-1 совпал с реальной программой", top["program_id"] == target["program_id"])
+    check("сам ученик исключён из соседей", all(n["uuid"] != target["uuid"] for n in r["meta"]["neighbors"]))
+    check("k соседей", len(r["meta"]["neighbors"]) == r["meta"]["neighbor_k"] == 10)
+    check("студентов в датасете = строк в CSV", r["meta"]["students_in_dataset"] == len(rows))
+
+    print("\n4. Голоса реальных соседей ")
+    support_sum = sum(i["neighbor_support"] for i in r["items"])
+    print("   поддержка по программам:", {i["program_id"]: i["neighbor_support"] for i in r["items"] if i["neighbor_support"]})
+    check("сумма поддержки = k", support_sum == r["meta"]["neighbor_k"], f"{support_sum}")
+    check("топ-1 получил большинство соседей", top["neighbor_support"] >= 5, f"{top['neighbor_support']}/10")
+    check("доля соседей в скоре учтена", 0 < r["meta"]["neighbor_blend"] < 1, str(r["meta"]["neighbor_blend"]))
+
+    print("\n5. Свой профиль (без exclude_uuid)")
+    custom = {
+        "education_tier": "undergraduate",
+        "education_year": 2,
+        "gpa": 3.0,
+        "program_tags": ["data", "research", "python"],
+    }
+    r2 = match(custom)
+    print("   топ-3:", [(i["program_id"], i["match_percent"]) for i in r2["items"][:3]])
+    check("ответ 200 и есть карточки", len(r2["items"]) == 10)
+    check("соседи найдены", len(r2["meta"]["neighbors"]) == 10)
+    check("шкала не схлопнулась в 0/100", len({i["match_percent"] for i in r2["items"]}) > 2,
+          str(sorted({i["match_percent"] for i in r2["items"]}, reverse=True)[:5]))
+
+    print("\n6. Валидация")
+    check("пустые теги → 422", post("/api/match", {"student": {**custom, "program_tags": []}}).status_code == 422)
+    check("GPA > 4 → 422", post("/api/match", {"student": {**custom, "gpa": 4.5}}).status_code == 422)
+
+    print("\n7. Обратная связь")
+    before = requests.get(f"{BASE}/api/feedback/stats").json()["total"]
+    fb = post("/api/feedback", {"program_id": top["program_id"], "relevant": True, "student": profile, "comment": "smoke"})
+    check("оценка записана", fb.status_code == 200 and fb.json()["stats"]["total"] == before + 1)
+
+    print("\n8. Перезагрузка модели")
+    rl = post("/api/model/reload", {})
+    check("reload → обученная модель", rl.status_code == 200 and rl.json()["ranker"] == "gradient-boosting-v1",
+          str(rl.status_code))
+
+    server.should_exit = True
+    thread.join(timeout=5)
+    print("\n" + ("ВСЁ ОК ✅" if ok else "ЕСТЬ ПАДЕНИЯ ❌"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

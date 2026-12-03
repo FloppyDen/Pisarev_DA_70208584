@@ -1,94 +1,94 @@
-"""Оркестратор: проводит запрос через Шаги 4–12 диаграммы.
+"""Оркестратор: проводит анкету ученика через Шаги 4–12 (адаптировано под CSV-данные).
 
-Вызывается из POST /api/search (backend/main.py).
+Шаги TF-IDF/векторизации здесь вырождены: роль «сходства текста» играет
+req_coverage — пересечение тегов ученика с требованиями программы.
+
+Итоговый скор = смесь двух источников:
+  (1 - NEIGHBOR_BLEND) × модель на парах (студент, программа) из students.csv
++      NEIGHBOR_BLEND   × доля РЕАЛЬНЫХ учеников из students.csv, похожих на запрос
+                         и фактически обучающихся на этой программе.
+Вторая часть — это и есть «сравнение с реальными данными»: не с тегами программы,
+а с живыми записями, у которых метка (program_id) известна из CSV.
 """
 
 import time
-from typing import List
+from typing import List, Optional
 
 from . import db
-from .config import MIN_K_THRESHOLD, SIMILARITY_FLOOR, TOP_K_RECALL, TOP_N_FINAL
+from .config import NEIGHBOR_BLEND, NEIGHBOR_K, TOP_N
 from .schemas import (
     FeatureContribution,
-    MatchedProject,
-    SearchMeta,
-    SearchRequest,
-    SearchResponse,
-    SkillMatchInfo,
+    MatchMeta,
+    MatchResponse,
+    NeighborStudent,
+    ProgramCard,
+    StudentProfile,
 )
-from .services import features, postprocess, ranking, vectorizer
-from .services import search as search_service
+from .services import neighbors as neighbors_service
+from .services import ranking
+from .services.features import pair_features, tag_gaps
 
 
-def run_search(request: SearchRequest) -> SearchResponse:
+def run_match(student: StudentProfile, exclude_uuid: Optional[str] = None) -> MatchResponse:
     t0 = time.perf_counter()
-    projects = db.load_projects()
+    programs = db.load_programs()
+    model = ranking.get_model()
 
-    # Шаги 4–5: предобработка и векторизация запроса.
-    # Шаг 6: векторный индекс по корпусу уже построен при старте сервиса.
-    q_text = vectorizer.query_text(request.query_topic, request.keywords)
-    sims = vectorizer.get_similarities(q_text)
+    profile = student.model_dump()
+    similar = neighbors_service.find_similar(profile, k=NEIGHBOR_K, exclude_uuid=exclude_uuid)
+    votes = neighbors_service.program_votes(similar)
 
-    # Шаги 7–8: top-K кандидатов по косинусу; при нехватке — ослабление фильтров.
-    candidates, relaxed = search_service.find_candidates(
-        projects,
-        request.filters,
-        sims,
-        top_k=TOP_K_RECALL,
-        min_k=MIN_K_THRESHOLD,
-        sim_floor=SIMILARITY_FLOOR,
-    )
+    cards: List[ProgramCard] = []
+    for p in programs:
+        feats = pair_features(
+            student_tags=student.program_tags,
+            tier=student.education_tier,
+            year=student.education_year,
+            gpa=student.gpa,
+            program_req=p["requirements"],
+            min_gpa=float(p["minimum_admission_gpa"]),
+        )
+        model_score = model.predict_proba(feats)
+        share = votes.get(p["program_id"], 0.0)
+        support = sum(1 for n in similar if n["program_id"] == p["program_id"])
 
-    # Шаги 9–10: признаки пары (ученик, проект) и оценка релевантности 0..1.
-    ranker = ranking.get_ranker()  # активная модель (Шаг 16: подменяется после дообучения)
-    scored: List[dict] = []
-    for project, sim in candidates:
-        feats, matched, missing = features.extract_features(request, project, sim)
-        scored.append(
-            {
-                "project": project,
-                "feats": feats,
-                "score": ranker.rank(feats),
-                "contribs": ranker.contributions(feats),
-                "matched": matched,
-                "missing": missing,
-                "sim": sim,
-            }
+        score = round(
+            (1.0 - NEIGHBOR_BLEND) * model_score + NEIGHBOR_BLEND * share, 4
+        )
+        matched, missing, extra = tag_gaps(student.program_tags, p["requirements"])
+
+        cards.append(
+            ProgramCard(
+                program_id=p["program_id"],
+                program_name=p["program_name"],
+                skill_requirements=p["requirements"],
+                minimum_admission_gpa=float(p["minimum_admission_gpa"]),
+                match_score=score,
+                match_percent=int(round(score * 100)),
+                ranker=f"{model.name}+knn{NEIGHBOR_K}",
+                matched_tags=matched,
+                missing_tags=missing,
+                extra_tags=extra,
+                features=feats,
+                explanation=[FeatureContribution(**c) for c in model.contributions(feats)],
+                neighbor_support=support,
+                neighbor_share=share,
+            )
         )
 
-    # Шаг 11: пост-фильтры и бизнес-правила (доступность и т.п.).
-    scored, dropped_closed = postprocess.apply_business_rules(scored)
+    # Шаг 12: сортировка по скору соответствия, топ-N
+    cards.sort(key=lambda c: (c.match_score, c.program_id), reverse=True)
+    cards = cards[:TOP_N]
 
-    # Шаг 12: финальный топ-N + объяснения (вклад признаков).
-    top = postprocess.build_top_n(scored, TOP_N_FINAL)
-
-    items = [
-        MatchedProject(
-            project_id=s["project"]["id"],
-            title=s["project"]["title"],
-            description=s["project"].get("description", ""),
-            science_field=s["project"].get("science_field", ""),
-            keywords=s["project"].get("keywords", []),
-            region=s["project"].get("region", ""),
-            employment=s["project"].get("employment", ""),
-            degrees=s["project"].get("degrees", []),
-            is_open=s["project"].get("is_open", True),
-            match_score=round(s["score"], 4),
-            match_percent=int(round(s["score"] * 100)),
-            text_similarity=round(s["sim"], 4),
-            skill_match_score=s["feats"]["skill_match"],
-            matched_skills=[SkillMatchInfo(**m) for m in s["matched"]],
-            missing_skills=[SkillMatchInfo(**m) for m in s["missing"]],
-            explanation=[FeatureContribution(**c) for c in s["contribs"]],
-        )
-        for s in top
-    ]
-
-    meta = SearchMeta(
-        candidates_found=len(candidates),
-        relaxed_filters=relaxed,
-        dropped_closed=dropped_closed,
-        ranker=ranker.name,
+    meta = MatchMeta(
+        ranker=f"{model.name}+knn{NEIGHBOR_K}",
+        model_kind=model.kind,
+        model_trained_on=getattr(model, "trained_on", None),
+        students_in_dataset=len(neighbors_service.load_corpus()),
+        programs_count=len(programs),
         elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+        neighbor_k=len(similar),
+        neighbor_blend=NEIGHBOR_BLEND,
+        neighbors=[NeighborStudent(**n) for n in similar],
     )
-    return SearchResponse(items=items, meta=meta)
+    return MatchResponse(items=cards, meta=meta)

@@ -1,17 +1,20 @@
 """НИР Matcher — Streamlit-клиент (Шаги 1–2, 14, 15).
 
-Запуск (из корня проекта, бэкенд должен работать на :8000):
+Анкета собрана только из полей students.csv: education_tier, education_year,
+gpa, program_tags. Демо-значений в форме нет: стартовые значения и профиль
+для подстановки берутся из реального students.csv через /api/students.
+
+Запуск (из корня проекта, бэкенд на :8000):
     streamlit run streamlit_app/app.py
 """
-
-import json
 
 import requests
 import streamlit as st
 
 API_BASE = "http://localhost:8000"
 
-st.set_page_config(page_title="НИР Matcher", page_icon="🔬", layout="wide")
+st.set_page_config(page_title="НИР Matcher", page_icon="🎓", layout="wide")
+
 
 # --- Работа с API ---
 
@@ -19,11 +22,11 @@ st.set_page_config(page_title="НИР Matcher", page_icon="🔬", layout="wide")
 @st.cache_data(ttl=300)
 def api_get(path: str):
     try:
-        resp = requests.get(f"{API_BASE}{path}", timeout=5)
+        resp = requests.get(f"{API_BASE}{path}", timeout=10)
         resp.raise_for_status()
         return resp.json()
     except requests.RequestException as exc:
-        st.error(f"Бэкенд недоступен ({exc}). Запустите uvicorn backend.main:app --port 8000")
+        st.error(f"Бэкенд недоступен ({exc}). Запустите: uvicorn backend.main:app --port 8000")
         return None
 
 
@@ -41,275 +44,318 @@ def api_post(path: str, payload: dict):
         return None, f"Бэкенд недоступен: {exc}"
 
 
-# --- Шаг 1: форма ввода ---
+def median(values):
+    s = sorted(values)
+    n = len(s)
+    if not n:
+        return 0.0
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
 
 
-def render_search_form(meta: dict):
-    """Форма запроса: тема, ключевые слова, область науки, фильтры, навыки."""
-    st.subheader("Поиск научно-исследовательских проектов")
-
-    query_topic = st.text_area(
-        "Тема / интересы НИР *",
-        value="машинное обучение для анализа медицинских данных",
-        height=80,
-        help="Опишите предметную область и интересы — это главный сигнал поиска",
+def student_label(s: dict) -> str:
+    return (
+        f"{s['uuid'][:8]} · {s['program_id']} ({s['program_name']}) · "
+        f"{s['education_tier']}, {s['education_year']} курс · GPA {s['gpa']:.2f}"
     )
 
-    keywords_raw = st.text_input(
-        "Ключевые слова (через запятую)",
-        value="машинное обучение, нейросети, python",
-        help="Уточняют поиск: повышают вклад признака keyword_overlap",
+
+# --- Шаг 1: форма опроса (только поля из students.csv) ---
+
+
+def init_state(students: list, meta: dict) -> None:
+    """Стартовые значения — из реального CSV, а не из головы разработчика."""
+    if "tiers" in st.session_state:
+        return
+    first = students[0] if students else None
+    st.session_state["tiers"] = meta.get("tiers", ["undergraduate", "graduate", "postgraduate"])
+    st.session_state["years"] = meta.get("years", [1, 2, 3, 4])
+    st.session_state["tier"] = first["education_tier"] if first else "undergraduate"
+    st.session_state["year"] = int(first["education_year"]) if first else 1
+    st.session_state["gpa"] = float(first["gpa"]) if first else round(median([s["gpa"] for s in students]), 2)
+    st.session_state["tags"] = list(first["program_tags"]) if first else []
+    st.session_state["exclude_uuid"] = first["uuid"] if first else None
+    st.session_state["source_label"] = student_label(first) if first else ""
+
+
+def apply_real_student() -> None:
+    """Callback: подставить профиль выбранного реального ученика."""
+    label = st.session_state.get("source_student")
+    picked = st.session_state.get("_by_label", {}).get(label)
+    if not picked:
+        return
+    st.session_state["tier"] = picked["education_tier"]
+    st.session_state["year"] = int(picked["education_year"])
+    st.session_state["gpa"] = float(picked["gpa"])
+    st.session_state["tags"] = list(picked["program_tags"])
+    st.session_state["exclude_uuid"] = picked["uuid"]
+    st.session_state["source_label"] = student_label(picked)
+
+
+def render_form(meta: dict, students: list) -> dict | None:
+    st.subheader("Анкета ученика")
+
+    labels = [student_label(s) for s in students]
+    st.session_state["_by_label"] = {student_label(s): s for s in students}
+
+    st.selectbox(
+        f"Профиль из реального датасета (students.csv, {len(students)} записей)",
+        options=labels,
+        key="source_student",
+        on_change=apply_real_student,
+        help="Выбранная запись подставляется в анкету как есть. Этот ученик исключается "
+             "из списка похожих, иначе он сравнится сам с собой.",
     )
-    keywords = [k.strip() for k in keywords_raw.split(",") if k.strip()]
 
-    left, right = st.columns(2)
-    with left:
-        science_field = st.selectbox(
-            "Область науки",
-            [""] + list(meta.get("science_fields", [])),
-        )
-    with right:
-        degree = st.selectbox(
-            "Степень ученика",
-            ["любая"] + [d for d in meta.get("degrees", []) if d != "любая"],
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.selectbox("Уровень обучения", st.session_state["tiers"], key="tier")
+    with c2:
+        st.select_slider("Курс", options=st.session_state["years"], key="year")
+    with c3:
+        st.number_input(
+            "GPA", min_value=0.0, max_value=4.0, step=0.01, format="%.2f", key="gpa"
         )
 
-    left, mid, right = st.columns(3)
-    with left:
-        region = st.selectbox("Регион", ["любой"] + [r for r in meta.get("regions", []) if r != "любой"])
-    with mid:
-        employment = st.selectbox(
-            "Занятость", ["любая"] + [e for e in meta.get("employments", []) if e != "любая"]
-        )
-    with right:
-        st.caption("Навыки задаёте в блоке ниже")
-
-    st.markdown("**Навыки ученика** (название + самооценка 0–100)")
-    skill_name = st.text_input(
-        "Название навыка",
-        value="Python",
-        help="Нажмите «Добавить навык», чтобы внести его в профиль",
+    st.markdown("**Теги навыков и интересов** (`program_tags`)")
+    st.multiselect(
+        "program_tags",
+        options=meta.get("tags", []),
+        key="tags",
+        help="Словарь тегов собран из programs.csv и students.csv. Основной сигнал отбора.",
     )
-    skill_score = st.slider("Самооценка навыка", 0, 100, 70)
-    if st.button("➕ Добавить навык"):
-        name = skill_name.strip()
-        if name and name not in st.session_state.skills:
-            st.session_state.skills[name] = skill_score
-        elif name:
-            st.session_state.skills[name] = skill_score  # обновить оценку
-        st.rerun()
+    custom_raw = st.text_input(
+        "Свой тег (через запятую, опционально)",
+        value="",
+        help="Теги вне словаря попадут в профиль как есть",
+    )
+    custom_tags = [t.strip().lower() for t in custom_raw.split(",") if t.strip()]
 
-    if st.session_state.skills:
-        rows = [{"Навык": k, "Оценка": v} for k, v in st.session_state.skills.items()]
-        st.dataframe(rows, use_container_width=True, hide_index=True)
-        del_name = st.selectbox("Удалить навык", [""] + list(st.session_state.skills))
-        if del_name and st.button("🗑 Удалить выбранный"):
-            st.session_state.skills.pop(del_name, None)
-            st.rerun()
+    st.caption(
+        f"Профиль-источник: {st.session_state['source_label'] or '—'} · "
+        f"исключается из сравнения: {st.session_state['exclude_uuid'] or 'нет'}"
+    )
 
-    return query_topic, keywords, science_field or None, degree, region, employment
+    st.divider()
+    if not st.button("🔍 Подобрать НИР", type="primary", use_container_width=True):
+        return None
 
+    tags = list(dict.fromkeys(st.session_state["tags"] + custom_tags))
+    if not tags:
+        st.error("Выберите хотя бы один тег навыка/интереса.")
+        return None
 
-# --- Шаг 2: клиентская валидация ---
-
-
-def validate(query_topic: str, skills: dict) -> str | None:
-    """Возвращает текст ошибки или None, если форма корректна."""
-    if len(query_topic.strip()) < 3:
-        return "Тема запроса слишком короткая: минимум 3 символа."
-    if len(query_topic) > 500:
-        return "Тема запроса слишком длинная (максимум 500 символов)."
-    for name, score in skills.items():
-        if not name.strip():
-            return "Пустое имя навыка в профиле."
-        if not isinstance(score, int) or not 0 <= score <= 100:
-            return f"Оценка навыка «{name}» должна быть целым числом 0–100."
-    return None
+    return {
+        "student": {
+            "education_tier": st.session_state["tier"],
+            "education_year": int(st.session_state["year"]),
+            "gpa": float(st.session_state["gpa"]),
+            "program_tags": tags,
+        },
+        "exclude_uuid": st.session_state["exclude_uuid"],
+    }
 
 
-# --- Шаг 14: карточки результатов ---
+# --- Шаг 15: обратная связь ---
 
 
-def render_results(resp: dict):
-    """Карточки проектов: скор, навыки, вклад признаков, кнопки оценки (Шаг 15)."""
+def send_feedback(program_id: str, relevant: bool, student: dict):
+    _, err = api_post(
+        "/api/feedback",
+        {"program_id": program_id, "relevant": relevant, "student": student, "comment": ""},
+    )
+    if err:
+        st.error(f"Не удалось отправить оценку: {err}")
+    else:
+        st.toast("Спасибо! Оценка сохранена для дообучения модели 📈")
+
+
+# --- Шаг 14: карточки программ ---
+
+
+def render_neighbors(meta: dict):
+    """Сравнение с реальными учениками — то, ради чего и подключён students.csv."""
+    neighbors = meta.get("neighbors", [])
+    if not neighbors:
+        return
+    with st.expander(
+        f"👥 Похожие реальные ученики ({len(neighbors)} из {meta.get('students_in_dataset', 0)} в датасете)",
+        expanded=True,
+    ):
+        st.caption(
+            f"Вес голоса соседей в итоговом скоре: {meta.get('neighbor_blend', 0):.0%}. "
+            "Похожесть: теги (jaccard + cosine), близость GPA, уровень и курс."
+        )
+        st.dataframe(
+            [
+                {
+                    "uuid": n["uuid"][:8],
+                    "программа": n["program_id"],
+                    "уровень": n["education_tier"],
+                    "курс": n["education_year"],
+                    "GPA": round(n["gpa"], 2),
+                    "похожесть": round(n["similarity"], 3),
+                    "общие теги": ", ".join(n["shared_tags"]),
+                }
+                for n in neighbors
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+
+def render_results(resp: dict, student: dict):
     meta = resp.get("meta", {})
     items = resp.get("items", [])
 
-    cols = st.columns(4)
-    cols[0].metric("Найдено кандидатов", meta.get("candidates_found", 0))
-    cols[1].metric("В выдаче", len(items))
-    if meta.get("relaxed_filters"):
-        cols[2].metric("Ослабленные фильтры", len(meta["relaxed_filters"]))
-    if meta.get("dropped_closed"):
-        cols[3].metric("Скрыто закрытых", meta["dropped_closed"])
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Программ оценено", meta.get("programs_count", len(items)))
+    c2.metric("Ранжировщик", meta.get("ranker", "—"))
+    c3.metric("Учеников в сравнении", meta.get("students_in_dataset", 0))
+    c4.metric("Время", f"{meta.get('elapsed_ms', 0)} мс")
 
-    st.caption(
-        f"Ранжировщик: `{meta.get('ranker', '—')}` · время конвейера: {meta.get('elapsed_ms', 0)} мс"
-    )
-    if meta.get("relaxed_filters"):
-        with st.expander("Фильтры были ослаблены (Шаг 8)"):
-            st.write("\n".join(f"• {r}" for r in meta["relaxed_filters"]))
+    if meta.get("model_kind") != "ml":
+        st.warning(
+            "Активна эвристика, а не обученная модель. Запустите `python -m ml.train` "
+            "и `POST /api/model/reload` — иначе «реальные данные» в скоре только соседи."
+        )
+
+    render_neighbors(meta)
 
     if not items:
-        st.info("По запросу ничего не найдено. Попробуйте расширить тему или добавить ключевые слова.")
+        st.info("Программ нет — проверьте данные programs.csv")
         return
-
-    sort_mode = st.radio(
-        "Сортировка",
-        ["По релевантности", "По сходству текста", "По покрытию навыков"],
-        horizontal=True,
-    )
-    if sort_mode == "По сходству текста":
-        items = sorted(items, key=lambda x: x["text_similarity"], reverse=True)
-    elif sort_mode == "По покрытию навыков":
-        items = sorted(items, key=lambda x: x["skill_match_score"], reverse=True)
 
     for item in items:
         pct = item["match_percent"]
-        color = "green" if pct >= 70 else ("orange" if pct >= 45 else "gray")
         icon = "🟢" if pct >= 70 else ("🟠" if pct >= 45 else "⚪")
 
         with st.container(border=True):
-            head = st.columns([0.62, 0.13, 0.25])
+            head = st.columns([0.6, 0.15, 0.25])
             with head[0]:
-                st.markdown(f"**{icon} {item['title']}**")
+                st.markdown(f"**{icon} {item['program_name']}**")
                 st.caption(
-                    f"{item['science_field']} · {item['region']} · {item['employment']} · "
-                    f"степень: {', '.join(item['degrees']) or 'любая'}"
-                    + ("" if item["is_open"] else " · ⛔ набор закрыт (исключён в Шаге 11)")
+                    f"{item['program_id']} · мин. GPA: {item['minimum_admission_gpa']:.2f}"
                 )
             with head[1]:
                 st.metric("Подход", f"{pct}%")
             with head[2]:
                 st.progress(min(pct / 100, 1.0))
 
-            if item["description"]:
-                st.write(item["description"])
+            support, share = item.get("neighbor_support", 0), item.get("neighbor_share", 0)
+            k = meta.get("neighbor_k", 0)
+            if k:
+                st.caption(
+                    f"👥 {support} из {k} похожих реальных учеников учатся здесь "
+                    f"({share:.0%} голоса соседей)"
+                )
 
-            c1, c2 = st.columns(2)
-            with c1:
-                if item["matched_skills"]:
-                    st.markdown("**✅ Совпавшие навыки**")
-                    st.write(
-                        " · ".join(
-                            f"`{m['name']}` ({m['student']}/{m['required']})" for m in item["matched_skills"]
-                        )
-                    )
-                else:
-                    st.markdown("**✅ Совпавшие навыки** — нет")
-            with c2:
-                if item["missing_skills"]:
-                    st.markdown("**📌 Что подтянуть**")
-                    st.write(
-                        " · ".join(
-                            f"`{m['name']}` (есть {m['student']}, нужно {m['required']})"
-                            for m in item["missing_skills"]
-                        )
-                    )
-                else:
-                    st.markdown("**📌 Что подтянуть** — всё уже есть 🎉")
+            req_line = " · ".join(f"`{t}`" for t in item["skill_requirements"])
+            st.markdown(f"Требования: {req_line}")
 
-            with st.expander("Почему такой скор? (вклад признаков, Шаг 12)"):
+            if item["matched_tags"]:
+                st.markdown(
+                    "**✅ Совпавшие теги:** " + " · ".join(f"`{t}`" for t in item["matched_tags"])
+                )
+            if item["missing_tags"]:
+                st.markdown(
+                    "**📌 Чего не хватает:** " + " · ".join(f"`{t}`" for t in item["missing_tags"])
+                )
+
+            with st.expander("Почему такой скор? (вклад признаков)"):
                 st.write(
                     " · ".join(
-                        f"{e['feature']} = {e['value']} → +{e['contribution']:.3f}"
+                        f"{e['feature']} = {e['value']} → {e['contribution']:+.3f}"
                         for e in item["explanation"]
                     )
                 )
+                st.caption(
+                    f"скор модели {item['match_score']:.3f} · "
+                    f"из них голос реальных соседей {share:.3f}"
+                )
 
-            # Шаг 15: обратная связь
-            fb_cols = st.columns([1, 1, 4])
-            with fb_cols[0]:
-                if st.button("👍 Релевантно", key=f"ok_{item['project_id']}"):
-                    send_feedback(item, True)
-            with fb_cols[1]:
-                if st.button("👎 Не релевантно", key=f"no_{item['project_id']}"):
-                    send_feedback(item, False)
-
-
-def send_feedback(item: dict, relevant: bool):
-    """Отправляем оценку на /api/feedback (позже — топливо для Шага 16)."""
-    payload = {
-        "project_id": item["project_id"],
-        "relevant": relevant,
-        "query_topic": st.session_state.get("last_query_topic", ""),
-        "keywords": st.session_state.get("last_keywords", []),
-        "skills": st.session_state.get("last_skills", {}),
-        "comment": "",
-    }
-    _, err = api_post("/api/feedback", payload)
-    if err:
-        st.error(f"Не удалось отправить оценку: {err}")
-    else:
-        st.toast("Спасибо! Оценка сохранена — она поможет дообучить модель 📈")
-
-
-# --- Собираем страницу ---
+            fb = st.columns([1, 1, 4])
+            with fb[0]:
+                if st.button("👍 Релевантно", key=f"ok_{item['program_id']}"):
+                    send_feedback(item["program_id"], True, student)
+            with fb[1]:
+                if st.button("👎 Не релевантно", key=f"no_{item['program_id']}"):
+                    send_feedback(item["program_id"], False, student)
 
 
 def main():
-    if "skills" not in st.session_state:
-        st.session_state.skills = {}
-    if "results" not in st.session_state:
-        st.session_state.results = None
-
-    st.title("🔬 НИР Matcher")
+    st.title("🎓 НИР Matcher")
     st.caption(
-        "Подбор научно-исследовательских проектов под профиль ученика: "
-        "текстовый поиск, покрытие навыков и ML-ранжирование"
+        "Подбор НИР-программ по анкете. Анкета — поля students.csv, "
+        "сравнение — с реальными учениками из того же файла."
     )
 
     health = api_get("/api/health")
     if health is None:
         st.stop()
-    st.sidebar.success(f"Бэкенд: OK · индекс: {health.get('projects_indexed', 0)} проектов")
-    st.sidebar.caption(f"Версия API: {health.get('version', '—')}")
 
     meta = api_get("/api/meta")
     if meta is None:
         st.stop()
 
+    students_data = api_get("/api/students")
+    if students_data is None:
+        st.stop()
+    students = students_data.get("items", [])
+
+    init_state(students, meta)
+
+    st.sidebar.success(
+        f"Бэкенд OK · модель: **{health.get('ranker', '—')}** ({health.get('model_kind', '—')})"
+    )
+    st.sidebar.caption(
+        f"Программ: {health.get('programs', 0)} · тегов: {health.get('tags', 0)} · "
+        f"реальных учеников: {students_data.get('count', 0)}"
+    )
+    st.sidebar.caption(f"Источник данных: {students_data.get('source', '—')}")
+
     with st.sidebar:
         st.divider()
-        st.markdown("#### Обратная связь (Шаги 15–16)")
+        st.markdown("#### Модель и качество")
+        info = api_get("/api/model/info")
+        if info:
+            if info.get("kind") == "ml":
+                m = info.get("metrics", {})
+                st.write(
+                    f"OOF ROC-AUC: **{m.get('oof_auc', '—')}** · F1: **{m.get('oof_f1', '—')}**"
+                )
+                loo = m.get("neighbor_loo", {})
+                if loo:
+                    st.write(
+                        f"Соседи (leave-one-out): Recall@1 **{loo.get('neighbor_recall_at_1', '—')}** "
+                        f"· @3 **{loo.get('neighbor_recall_at_3', '—')}** "
+                        f"(случайный уровень {loo.get('baseline_random_at_1', '—')})"
+                    )
+                fi = m.get("feature_importance", {})
+                if fi:
+                    with st.expander("Важность признаков"):
+                        for name, v in sorted(fi.items(), key=lambda kv: -kv[1]):
+                            st.progress(min(v, 1.0), text=f"{name}: {v:.2f}")
+            else:
+                st.warning("Обученной модели нет — работает эвристика.")
+                st.code("python -m ml.train", language="bash")
+
         stats = api_get("/api/feedback/stats")
         if stats:
+            st.divider()
+            st.markdown("#### Обратная связь (Шаги 15–16)")
             st.write(
-                f"Собрано оценок: **{stats['total']}** "
-                f"(релевантных: {stats['relevant']}, нерелевантных: {stats['irrelevant']})"
+                f"Оценок: **{stats['total']}** (👍 {stats['relevant']} / 👎 {stats['irrelevant']})"
             )
-            st.progress((stats["relevant"] / stats["total"]) if stats["total"] else 0.0)
-        st.caption("Оценки копятся в feedback.jsonl — из них соберём датасет дообучения.")
 
-    query_topic, keywords, science_field, degree, region, employment = render_search_form(meta)
-
-    do_search = st.button("🔍 Найти проекты", type="primary", use_container_width=True)
-    if do_search:
-        error = validate(query_topic, st.session_state.skills)
-        if error:
-            st.error(error)  # Шаг 2: ошибка -> возврат к форме
+    payload = render_form(meta, students)
+    if payload is not None:
+        with st.spinner("Считаем соответствие…"):
+            resp, err = api_post("/api/match", payload)
+        if err:
+            st.error(err)
         else:
-            payload = {
-                "query_topic": query_topic,
-                "keywords": keywords,
-                "science_field": science_field,
-                "skills": st.session_state.skills,
-                "filters": {"degree": degree, "region": region, "employment": employment},
-            }
-            st.session_state.last_query_topic = query_topic
-            st.session_state.last_keywords = keywords
-            st.session_state.last_skills = dict(st.session_state.skills)
-            with st.spinner("Ищем подходящие НИР…"):
-                resp, err = api_post("/api/search", payload)
-            if err:
-                st.error(err)
-            else:
-                st.session_state.results = resp
-                st.rerun()
-
-    if st.session_state.results is not None:
-        st.divider()
-        render_results(st.session_state.results)
+            st.divider()
+            render_results(resp, payload["student"])
 
 
 if __name__ == "__main__":

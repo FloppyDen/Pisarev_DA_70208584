@@ -1,41 +1,58 @@
-"""«База данных» проекта (блок «База данных» диаграммы).
+"""«База данных» НИР-программ (блок «База данных» диаграммы).
 
-Сейчас: JSON-файл с демо-проектами + JSONL-накопитель обратной связи.
-Фаза 3: PostgreSQL + pgvector — интерфейс функций сохраняем.
+Сейчас: programs.csv + students.csv (теги — словарь для формы опроса).
+Фаза 3: Postgres — интерфейс функций сохраняем.
 """
 
-import json
-from datetime import datetime, timezone
-from functools import lru_cache
-from typing import Dict, List
+import pandas as pd
 
-from .config import DATA_DIR, FEEDBACK_FILE
-from .schemas import ProjectModel
+from .config import PROGRAMS_CSV, STUDENTS_CSV
+
+_cache: dict = {}
 
 
-@lru_cache(maxsize=1)
-def load_projects() -> List[Dict]:
-    """Читает и валидирует схемой все проекты из data/projects.json."""
-    path = DATA_DIR / "projects.json"
-    if not path.exists():
-        raise FileNotFoundError(f"Файл с проектами не найден: {path}")
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    projects = [ProjectModel.model_validate(p).model_dump() for p in raw]
-    if not projects:
-        raise ValueError("projects.json пуст — индексировать нечего")
-    return projects
+def load_programs() -> list:
+    """Список программ-НИР из CSV (кэш на чтение)."""
+    if "programs" not in _cache:
+        df = pd.read_csv(PROGRAMS_CSV)
+        df["requirements"] = df.skill_requirements.str.split("|").apply(
+            lambda xs: [x.strip() for x in xs]
+        )
+        _cache["programs"] = df.to_dict("records")
+    return _cache["programs"]
 
 
-def append_feedback(record: Dict) -> None:
-    """Шаг 15 → 16: дописывает оценку пользователя в feedback.jsonl."""
+def load_tag_vocabulary() -> list:
+    """Все допустимые теги профиля: из требований программ + тегов студентов."""
+    if "vocab" not in _cache:
+        vocab = set()
+        for p in load_programs():
+            vocab.update(p["requirements"])
+        if STUDENTS_CSV.exists():
+            df = pd.read_csv(STUDENTS_CSV, usecols=["program_tags"])
+            for tags in df.program_tags.dropna():
+                vocab.update(t.strip() for t in str(tags).split("|") if t.strip())
+        _cache["vocab"] = sorted(vocab)
+    return _cache["vocab"]
+
+
+def append_feedback(record: dict) -> None:
+    """Шаг 15: дописываем оценку пользователя в feedback.jsonl."""
+    from .config import FEEDBACK_FILE
+    import json
+    from datetime import datetime, timezone
+
     FEEDBACK_FILE.parent.mkdir(parents=True, exist_ok=True)
     payload = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}
     with FEEDBACK_FILE.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
-def feedback_stats() -> Dict:
-    """Сколько отметок уже накоплено для будущего дообучения."""
+def feedback_stats() -> dict:
+    """Сколько размеченных пар накоплено для дообучения (Шаг 16)."""
+    import json
+    from .config import FEEDBACK_FILE
+
     total = relevant = 0
     if FEEDBACK_FILE.exists():
         for line in FEEDBACK_FILE.read_text(encoding="utf-8").splitlines():
