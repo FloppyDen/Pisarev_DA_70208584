@@ -67,7 +67,7 @@ def train(
     table = describe(pairs)
 
     if table["duplicate_pairs"]:
-        print(f"⚠️  дублирующиеся пары (uuid, program_id): {table['duplicate_pairs']} — проверьте датасет")
+        print(f"дублирующиеся пары (uuid, program_id): {table['duplicate_pairs']} - проверьте датасет")
     if table["positives"] == 0:
         raise ValueError("В датасете нет положительных пар — обучать нечему")
 
@@ -132,7 +132,7 @@ def train(
     metrics_file.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if verbose:
-        print(f"✅ модель сохранена: {model_file}")
+        print(f"модель сохранена: {model_file}")
         print(f"   OOF ROC-AUC={metrics['oof_auc']} | AP={metrics['oof_average_precision']} | F1={metrics['oof_f1']}")
         top = sorted(metrics["feature_importance"].items(), key=lambda kv: -kv[1])[:3]
         print(f"   топ-признаки: {', '.join(f'{k}={v}' for k, v in top)}")

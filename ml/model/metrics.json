@@ -1,55 +1,56 @@
 {
-  "pairs": 35000,
-  "students": 700,
+  "pairs": 108992,
+  "students": 13632,
   "programs": 50,
-  "positives": 700,
-  "negatives": 34300,
-  "positives_per_student_mean": 1.0,
-  "positives_per_student_max": 1,
+  "positives": 18468,
+  "negatives": 90524,
+  "positives_per_student_mean": 2.01,
+  "positives_per_student_max": 8,
   "duplicate_pairs": 0,
   "sources": {
-    "canonical": 35000
+    "kaggle_edulix_hybrid": 108960,
+    "feedback": 32
   },
-  "dataset_source": "canonical",
-  "programs_csv": "C:\\Users\\New\\Downloads\\main nir macher\\nir-matcher-merged\\backend\\data\\programs.csv",
+  "dataset_source": "ml/incoming/pairs_with_feedback.csv",
+  "programs_csv": "C:\\Users\\New\\Documents\\diplom\\backend\\data\\programs.csv",
   "cv_folds": [
     {
       "fold": 1,
-      "f1": 0.8611,
-      "auc": 0.999
+      "f1": 0.7813,
+      "auc": 0.962
     },
     {
       "fold": 2,
-      "f1": 0.8662,
-      "auc": 0.9989
+      "f1": 0.7911,
+      "auc": 0.9652
     },
     {
       "fold": 3,
-      "f1": 0.8649,
-      "auc": 0.9987
+      "f1": 0.7691,
+      "auc": 0.9589
     },
     {
       "fold": 4,
-      "f1": 0.8929,
-      "auc": 0.9993
+      "f1": 0.7819,
+      "auc": 0.9599
     },
     {
       "fold": 5,
-      "f1": 0.8601,
-      "auc": 0.9988
+      "f1": 0.778,
+      "auc": 0.9597
     }
   ],
-  "oof_auc": 0.9989,
-  "oof_average_precision": 0.9445,
-  "oof_f1": 0.8689,
+  "oof_auc": 0.9609,
+  "oof_average_precision": 0.8755,
+  "oof_f1": 0.7803,
   "feature_importance": {
-    "req_coverage": 0.0133,
-    "tags_precision": 0.9596,
-    "semantic_fallback": -0.0,
-    "gpa_margin": 0.0221,
-    "gpa_ok": 0.0,
-    "year_norm": 0.0032,
-    "tier_ordinal": 0.0018
+    "req_coverage": 0.4271,
+    "tags_precision": 0.106,
+    "semantic_fallback": 0.0,
+    "gpa_margin": 0.3221,
+    "gpa_ok": 0.0852,
+    "year_norm": 0.0445,
+    "tier_ordinal": 0.0151
   },
   "neighbor_loo": {
     "students": 700,
@@ -58,6 +59,6 @@
     "neighbor_recall_at_3": 1.0,
     "baseline_random_at_1": 0.1
   },
-  "trained_at": "2026-12-05T17:55:28",
+  "trained_at": "2026-12-05T20:17:39",
   "model_name": "gradient-boosting-v1"
 }
