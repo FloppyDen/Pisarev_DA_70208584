@@ -42,4 +42,4 @@ SEMANTIC_FALLBACK_WEIGHT = 0.35
 
 API_TITLE = "НИР Matcher API"
 API_DESCRIPTION = "Оценка соответствия ученика научно-исследовательским программам (НИР)."
-API_VERSION = "0.2.0"
+API_VERSION = "0.3.0"

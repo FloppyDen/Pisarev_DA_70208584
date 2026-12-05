@@ -15,11 +15,11 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .config import MODEL_FILE, PROJECT_ROOT
-from .services import datasets, models, training
-from .services import ranking
+from .services import datasets, models, ranking, scraper, training
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -59,6 +59,14 @@ class SnapshotRequest(BaseModel):
 
 class ActivateRequest(BaseModel):
     name: str
+
+
+class ScrapeRequest(BaseModel):
+    target: int = Field(default=400, ge=20, le=2000, description="сколько записей собрать")
+    season: Optional[str] = Field(default=None, description="например 'Fall 2026'; пусто — любой")
+    degree: Optional[str] = Field(default=None, description="PhD | Masters | MFA; пусто — любой")
+    decision: Optional[str] = Field(default=None, description="Accepted | Rejected; пусто — любое")
+    delay: float = Field(default=1.5, ge=1.0, le=10.0, description="пауза между запросами, сек")
 
 
 def _fail(exc: Exception) -> HTTPException:
@@ -240,3 +248,78 @@ def models_reload() -> dict:
 def models_active_exists() -> dict:
     """Мелочь для интерфейса: есть ли вообще файл активной модели."""
     return {"exists": MODEL_FILE.exists(), "path": datasets.rel(MODEL_FILE)}
+
+# ---------------------------------------------------------------- скрапер GradCafe
+# Отдельный вид данных: витрина результатов зарубежных программ. Нужен не как
+# обучающие пары, а как внешний ориентир по GPA — см. services/scraper.py.
+
+
+@router.get("/datasets/download")
+def datasets_download(path: str):
+    """Отдать файл данных как скачивание.
+
+    GET с параметром в строке запроса, а не POST с JSON: по этой ссылке ходит
+    `download_button` Streamlit, а ему нужен обычный GET.
+    """
+    try:
+        resolved = datasets.resolve_path(path)
+    except ValueError as exc:
+        raise _fail(exc)
+    return FileResponse(resolved, filename=resolved.name, media_type="text/csv")
+
+
+@router.get("/scrape")
+def scrape_history() -> dict:
+    return {"items": scraper.history(), "running": scraper.running()}
+
+
+@router.post("/scrape")
+def scrape_start(req: ScrapeRequest) -> dict:
+    try:
+        return scraper.start(
+            target=req.target,
+            season=req.season or None,
+            degree=req.degree or None,
+            decision=req.decision or None,
+            delay=req.delay,
+        )
+    except ValueError as exc:
+        raise _fail(exc)
+
+
+@router.get("/scrape/{job_id}")
+def scrape_status(job_id: str) -> dict:
+    try:
+        return scraper.status(job_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/scrape/aggregate")
+def scrape_aggregate(req: PathRequest) -> dict:
+    """Пересобрать сводку по уже собранному файлу, не заходя на сайт повторно."""
+    try:
+        rows = scraper.load_rows(req.path)
+        stats = scraper.aggregate(rows)
+        saved = scraper.save_stats(stats, req.path)
+        return {**stats, "stats_path": saved["path"], "source": req.path}
+    except ValueError as exc:
+        raise _fail(exc)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Файл не похож на выгрузку GradCafe: {exc}")
+
+@router.post("/scrape/propose")
+def scrape_propose(req: PathRequest) -> dict:
+    """Предложить пересчитанные пороги GPA по собранной выгрузке.
+
+    Пишет отдельный `programs_suggested_*.csv` и не трогает `programs.csv`:
+    порог — это то, на чём обучена модель, и менять его молча нельзя.
+    """
+    try:
+        rows = scraper.load_rows(req.path)
+        stats = scraper.aggregate(rows)
+        return scraper.propose_thresholds(stats)
+    except ValueError as exc:
+        raise _fail(exc)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Не удалось собрать предложение: {exc}")
