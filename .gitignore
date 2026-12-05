@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 backend/storage/feedback.jsonl
 ml/model/
-ml/datasets/
+ml/datasets/students.csv
 .ipynb_checkpoints/
 .idea/
 .vscode/

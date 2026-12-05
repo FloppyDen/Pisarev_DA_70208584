@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "description": "Семантический маппинг тегов профиля (students.csv) на концепты требований программ (programs.csv). В корпусе 46 атомарных тегов, из них 17 не встречаются в skill_requirements ни одной программы — это 25.7% всех упоминаний, которые при точном сравнении множеств терялись. Ключ — тег, значение — концепты требований с весом 0..1 (1.0 — полный синоним, 0.7-0.9 — прямое родство, 0.5 — смежное).",
+  "anchor_rule": "Тег попадает в активную карту, только если у него есть хотя бы один концепт с весом >= 0.5 (якорь). Теги без якоря вынесены в 'excluded': на 700 анкетах они размазывали вес по всем 10 программам и снижали Recall@1 на 0.6 п.п. (ml/ablation.py). Правило проверяется в tagmap.py, поэтому неаккуратная правка JSON не протащит шум обратно.",
+  "aliases": {
+    "languages": {
+      "nlp": 0.9,
+      "research": 0.2
+    },
+    "leadership": {
+      "management": 0.9,
+      "business": 0.6,
+      "product": 0.4
+    },
+    "entrepreneurship": {
+      "business": 0.9,
+      "management": 0.7,
+      "product": 0.5,
+      "marketing": 0.4
+    },
+    "hardware": {
+      "embedded": 0.8,
+      "electrical_engineering": 0.6,
+      "robotics": 0.4,
+      "computer_science": 0.3
+    },
+    "open_source": {
+      "software": 0.8,
+      "computer_science": 0.6,
+      "research": 0.3
+    },
+    "art": {
+      "design": 0.8,
+      "ux": 0.4
+    },
+    "content_creation": {
+      "marketing": 0.7,
+      "nlp": 0.5,
+      "design": 0.3,
+      "ux": 0.3
+    },
+    "gaming": {
+      "software": 0.6,
+      "artificial_intelligence": 0.5,
+      "deep_learning": 0.4,
+      "design": 0.4
+    },
+    "english": {
+      "nlp": 0.6,
+      "research": 0.2
+    },
+    "psychology": {
+      "ux": 0.5,
+      "research": 0.5,
+      "nlp": 0.2
+    },
+    "philosophy": {
+      "research": 0.5,
+      "nlp": 0.2,
+      "security": 0.2
+    }
+  },
+  "excluded": {
+    "internship": "нет якоря (max 0.3): опыт работы/стажировка не различает программы, а есть у 35 анкет",
+    "volunteering": "нет якоря (max 0.3): социальная активность не специфична для НИР",
+    "teaching": "нет якоря (max 0.4): близко и к research, и к management — не различает",
+    "sports": "нет якоря (max 0.4): связь со sports analytics слишком узкая",
+    "debate": "нет якоря (max 0.4): риторика не привязана к конкретной программе",
+    "music": "нет якоря (max 0.2): аудио-ML — натяжка, в требованиях программ музыки нет"
+  }
+}

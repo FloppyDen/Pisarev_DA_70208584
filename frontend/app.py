@@ -1,17 +1,27 @@
-"""НИР Matcher — Streamlit-клиент (Шаги 1–2, 14, 15).
+"""FRONTEND: Streamlit-интерфейс НИР Matcher.
+
+Здесь только представление и вызовы API. Никакой логики матчинга, никаких
+обращений к CSV или к модели — всё это на стороне backend. Если интерфейс
+надо поменять, меняется этот файл и только он.
 
 Анкета собрана только из полей students.csv: education_tier, education_year,
 gpa, program_tags. Демо-значений в форме нет: стартовые значения и профиль
 для подстановки берутся из реального students.csv через /api/students.
 
-Запуск (из корня проекта, бэкенд на :8000):
-    streamlit run streamlit_app/app.py
+Запуск:
+    python app.py ui           # рекомендовано (подставит адрес API)
+    python app.py all          # API + интерфейс одной командой
+    streamlit run frontend/app.py   # напрямую
+
+Адрес API берётся из NIR_API_BASE, по умолчанию http://localhost:8000.
 """
+
+import os
 
 import requests
 import streamlit as st
 
-API_BASE = "http://localhost:8000"
+API_BASE = os.getenv("NIR_API_BASE", "http://localhost:8000")
 
 st.set_page_config(page_title="НИР Matcher", page_icon="🎓", layout="wide")
 
@@ -26,7 +36,7 @@ def api_get(path: str):
         resp.raise_for_status()
         return resp.json()
     except requests.RequestException as exc:
-        st.error(f"Бэкенд недоступен ({exc}). Запустите: uvicorn backend.main:app --port 8000")
+        st.error(f"Бэкенд недоступен ({exc}). Запустите: python app.py api")
         return None
 
 

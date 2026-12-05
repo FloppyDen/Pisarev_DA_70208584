@@ -1,9 +1,16 @@
 {
-  "students": 700,
   "pairs": 7000,
+  "students": 700,
+  "programs": 10,
   "positives": 700,
   "negatives": 6300,
-  "dataset": "/home/user/nir-matcher/ml/datasets/students.csv",
+  "positives_per_student_mean": 1.0,
+  "positives_per_student_max": 1,
+  "duplicate_pairs": 0,
+  "sources": {
+    "canonical": 7000
+  },
+  "dataset_source": "canonical",
   "programs_csv": "/home/user/nir-matcher/backend/data/programs.csv",
   "cv_folds": [
     {
@@ -38,6 +45,7 @@
   "feature_importance": {
     "req_coverage": 0.0045,
     "tags_precision": 0.987,
+    "semantic_fallback": 0.0,
     "gpa_margin": 0.007,
     "gpa_ok": 0.0,
     "year_norm": 0.0008,
@@ -50,6 +58,6 @@
     "neighbor_recall_at_3": 1.0,
     "baseline_random_at_1": 0.1
   },
-  "trained_at": "2026-12-03T19:15:41",
+  "trained_at": "2026-12-05T08:48:08",
   "model_name": "gradient-boosting-v1"
 }

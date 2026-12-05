@@ -1,0 +1,38 @@
+{
+  "results": [
+    {
+      "features": 6,
+      "recall_at_1": 0.97,
+      "recall_at_3": 1.0,
+      "mrr": 0.985,
+      "ndcg_at_5": 0.9889,
+      "roc_auc": 0.9979,
+      "avg_precision": 0.9791,
+      "variant": "exact"
+    },
+    {
+      "features": 9,
+      "recall_at_1": 0.97,
+      "recall_at_3": 1.0,
+      "mrr": 0.985,
+      "ndcg_at_5": 0.9889,
+      "roc_auc": 0.9983,
+      "avg_precision": 0.9823,
+      "variant": "additive"
+    },
+    {
+      "features": 7,
+      "recall_at_1": 0.97,
+      "recall_at_3": 1.0,
+      "mrr": 0.985,
+      "ndcg_at_5": 0.9889,
+      "roc_auc": 0.9979,
+      "avg_precision": 0.9791,
+      "variant": "fallback"
+    }
+  ],
+  "delta": {
+    "additive_minus_exact": 0.0,
+    "fallback_minus_exact": 0.0
+  }
+}

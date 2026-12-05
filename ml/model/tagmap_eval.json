@@ -1,0 +1,192 @@
+{
+  "tag_map": {
+    "active_tags": 11,
+    "excluded_tags": 6
+  },
+  "random_baseline": {
+    "expected_mean_rank": 5.5,
+    "expected_recall_at_1": 0.1
+  },
+  "tag_signal": {
+    "test": "chi-square по таблице тег x программа, alpha=0.05, min_support=15, min_share_shift=0.03",
+    "tags": [
+      {
+        "tag": "art",
+        "support": 30,
+        "chi2_p": 0.516,
+        "max_share_shift": 0.089,
+        "concepts": {
+          "design": 0.8,
+          "ux": 0.4
+        }
+      },
+      {
+        "tag": "content_creation",
+        "support": 27,
+        "chi2_p": 0.306,
+        "max_share_shift": 0.128,
+        "concepts": {
+          "marketing": 0.7,
+          "nlp": 0.5,
+          "design": 0.3,
+          "ux": 0.3
+        }
+      },
+      {
+        "tag": "english",
+        "support": 30,
+        "chi2_p": 0.94,
+        "max_share_shift": 0.089,
+        "concepts": {
+          "nlp": 0.6,
+          "research": 0.2
+        }
+      },
+      {
+        "tag": "entrepreneurship",
+        "support": 40,
+        "chi2_p": 0.966,
+        "max_share_shift": 0.044,
+        "concepts": {
+          "business": 0.9,
+          "management": 0.7,
+          "product": 0.5,
+          "marketing": 0.4
+        }
+      },
+      {
+        "tag": "gaming",
+        "support": 23,
+        "chi2_p": 0.543,
+        "max_share_shift": 0.119,
+        "concepts": {
+          "software": 0.6,
+          "artificial_intelligence": 0.5,
+          "deep_learning": 0.4,
+          "design": 0.4
+        }
+      },
+      {
+        "tag": "hardware",
+        "support": 23,
+        "chi2_p": 0.937,
+        "max_share_shift": 0.062,
+        "concepts": {
+          "embedded": 0.8,
+          "electrical_engineering": 0.6,
+          "robotics": 0.4,
+          "computer_science": 0.3
+        }
+      },
+      {
+        "tag": "languages",
+        "support": 23,
+        "chi2_p": 0.136,
+        "max_share_shift": 0.106,
+        "concepts": {
+          "nlp": 0.9,
+          "research": 0.2
+        }
+      },
+      {
+        "tag": "leadership",
+        "support": 27,
+        "chi2_p": 0.23,
+        "max_share_shift": 0.117,
+        "concepts": {
+          "management": 0.9,
+          "business": 0.6,
+          "product": 0.4
+        }
+      },
+      {
+        "tag": "open_source",
+        "support": 22,
+        "chi2_p": 0.277,
+        "max_share_shift": 0.177,
+        "concepts": {
+          "software": 0.8,
+          "computer_science": 0.6,
+          "research": 0.3
+        }
+      },
+      {
+        "tag": "philosophy",
+        "support": 28,
+        "chi2_p": 0.59,
+        "max_share_shift": 0.109,
+        "concepts": {
+          "research": 0.5,
+          "nlp": 0.2,
+          "security": 0.2
+        }
+      },
+      {
+        "tag": "psychology",
+        "support": 26,
+        "chi2_p": 0.35,
+        "max_share_shift": 0.128,
+        "concepts": {
+          "ux": 0.5,
+          "research": 0.5,
+          "nlp": 0.2
+        }
+      }
+    ],
+    "informative": [],
+    "uninformative": [
+      "art",
+      "content_creation",
+      "english",
+      "entrepreneurship",
+      "gaming",
+      "hardware",
+      "languages",
+      "leadership",
+      "open_source",
+      "philosophy",
+      "psychology"
+    ]
+  },
+  "cold_start": {
+    "profiles_with_domain_tags": 259,
+    "exact_all_programs_zero_coverage": 259,
+    "exact": {
+      "profiles": 259,
+      "recall_at_1": 0.1042,
+      "recall_at_3": 0.278,
+      "mrr": 0.289,
+      "mean_rank": 5.548
+    },
+    "soft": {
+      "profiles": 259,
+      "recall_at_1": 0.0695,
+      "recall_at_3": 0.2471,
+      "mrr": 0.2589,
+      "mean_rank": 5.849
+    },
+    "delta_soft_minus_exact": {
+      "recall_at_1": -0.0347,
+      "recall_at_3": -0.0309,
+      "mrr": -0.0301,
+      "mean_rank": 0.301
+    }
+  },
+  "full_profiles": {
+    "exact": {
+      "profiles": 700,
+      "recall_at_1": 0.9743,
+      "recall_at_3": 1.0,
+      "mrr": 0.9864,
+      "mean_rank": 1.03
+    },
+    "soft": {
+      "profiles": 700,
+      "recall_at_1": 0.88,
+      "recall_at_3": 0.9986,
+      "mrr": 0.9375,
+      "mean_rank": 1.136
+    }
+  },
+  "verdict": "Маппинг не переносит сигнал: ни один доменный тег не различает программы (p >= 0.05 по всем 11 тегам). Карта остаётся как справочник для объяснений, но в признаки ранжировщика её вес не идёт."
+}
