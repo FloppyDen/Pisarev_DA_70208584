@@ -1,11 +1,51 @@
 program_id,program_name,skill_requirements,minimum_admission_gpa
-CS101,Computer Science,computer_science|software|data,3.0
-DS201,Data Science,data_science|statistics|machine_learning,3.2
-BA110,Business Administration,business|management|marketing,2.7
-EC120,Economics and Finance,economics|finance|analytics,2.9
-ME301,Mechanical Engineering,mechanical_engineering|design|robotics,3.0
-EE210,Electrical Engineering,electrical_engineering|embedded|automation,3.05
-BIO150,Biology and Biotechnology,biology|biotech|research,2.85
-UX220,UX and Product Design,design|ux|product,2.75
-CY250,Cybersecurity,cybersecurity|networks|security,3.15
-AI310,Artificial Intelligence,artificial_intelligence|deep_learning|nlp,3.4
+CS101,Исследование методов проектирования и верификации программных систем,computer_science|software|data,3.0
+DS201,Исследование статистических и машинно-обучаемых методов анализа больших данных,data_science|statistics|machine_learning,3.2
+BA110,Анализ моделей управления бизнесом и маркетинговых стратегий,business|management|marketing,2.7
+EC120,Исследование экономических механизмов и динамики финансовых рынков,economics|finance|analytics,2.9
+ME301,Моделирование механических систем и робототехнических комплексов,mechanical_engineering|design|robotics,3.0
+EE210,"Исследование электрических систем, встраиваемых устройств и автоматики",electrical_engineering|embedded|automation,3.05
+BIO150,Исследование биологических систем и биотехнологических процессов,biology|biotech|research,2.85
+UX220,Исследование пользовательского опыта и проектирования цифровых продуктов,design|ux|product,2.75
+CY250,Исследование методов защиты сетей и информационной безопасности,cybersecurity|networks|security,3.15
+AI310,Исследование методов искусственного интеллекта и глубокого обучения,artificial_intelligence|deep_learning|nlp,3.4
+MA101,Исследование фундаментальных математических структур и методов доказательства,mathematics|analysis|proofs,3.1
+PH101,Исследование физических явлений и экспериментальных методов измерений,physics|mechanics|experiment,3.05
+CH120,Исследование химических реакций и синтеза органических соединений,chemistry|lab_work|organic_chemistry,2.95
+AR140,Исследование архитектурного проектирования и формирования городской среды,architecture|drawing|urban_planning,2.9
+MD220,Исследование клинических методов диагностики и лечения заболеваний,medicine|anatomy|clinical_practice,3.6
+NU210,Исследование практик ухода за пациентами и организации сестринской помощи,nursing|patient_care|health,3.0
+LW130,Исследование правовых институтов и методов юридической аргументации,law|argumentation|legal_writing,3.15
+PS150,Исследование поведения человека и методов психологического анализа,psychology|behavior|research,2.95
+SO160,Исследование социальных процессов и качественных методов анализа,sociology|social_research|qualitative_methods,2.7
+HI170,Исследование исторических источников и архивных материалов,history|archival_research|writing,2.75
+LN180,Исследование языковых структур и проблем перевода,linguistics|languages|translation,2.8
+JM190,Исследование медиапрактик и методов журналистского расследования,journalism|writing|media,2.85
+FL200,Исследование языка кино и технологий монтажа,film|video_editing|storytelling,2.8
+GR210,Исследование визуальных коммуникаций и практик брендинга,design|graphics|branding,2.85
+MU220,Исследование музыкальной композиции и исполнительских практик,music|composition|performance,2.7
+TH230,Исследование сценического искусства и технологий сценографии,theatre|performance|stagecraft,2.65
+AG240,Исследование агротехнологий и состояния почвенных ресурсов,agriculture|soil_science|fieldwork,2.7
+EN250,Исследование экологических систем и моделей устойчивого развития,environmental_science|ecology|sustainability,3.0
+GE260,Исследование геологического строения и полевого картографирования,geology|fieldwork|mapping,2.9
+GI270,Исследование методов геоинформатики и дистанционного зондирования,geoinformatics|gis|remote_sensing,3.0
+CE280,Исследование несущих конструкций и инженерных изысканий,civil_engineering|structures|surveying,3.05
+AE290,Исследование аэродинамики и моделирования аэрокосмических систем,aerospace|aerodynamics|simulation,3.35
+BM300,Исследование биомедицинской аппаратуры и обработки сигналов,biomedical|instrumentation|signals,3.3
+CM310,Исследование процессов химической технологии и термодинамики,chemical_engineering|process_design|thermodynamics,3.2
+MT320,Исследование наноматериалов и свойств новых конструкционных материалов,materials_science|nanotechnology|laboratory,3.15
+IE330,Исследование оптимизации производственных и логистических систем,industrial_engineering|optimization|logistics,3.05
+QM340,Исследование методов оптимизации и имитационного моделирования,operations_research|optimization|simulation,3.2
+AC350,Исследование практик бухгалтерского учета и аудита,accounting|audit|reporting,2.95
+DM360,Исследование цифровых маркетинговых коммуникаций и веб-аналитики,digital_marketing|seo|analytics,2.8
+HR370,Исследование управления персоналом и организационного поведения,hr|recruiting|organizational_behavior,2.7
+SC380,Исследование цепочек поставок и закупочной деятельности,supply_chain|logistics|procurement,2.9
+IN390,Исследование международных отношений и моделей дипломатии,international_relations|diplomacy|policy,3.05
+PU400,Исследование государственного управления и анализа публичной политики,public_administration|policy_analysis|governance,2.95
+SW410,Исследование социальной работы и практик консультирования,social_work|counseling|community,2.75
+ED420,Исследование педагогических подходов и методов обучения,education|pedagogy|didactics,2.85
+SS430,Исследование физиологии нагрузки и методик спортивной подготовки,sports_science|physiology|coaching,2.7
+TO440,Исследование туристских потоков и управления гостеприимством,tourism|hospitality|service_management,2.6
+CU450,Исследование технологий кулинарии и пищевых процессов,culinary|food_science|kitchen_management,2.5
+VM460,Исследование здоровья животных и ветеринарной клинической практики,veterinary|animal_health|clinical_practice,3.25
+PC470,Исследование фармакологии и синтеза лекарственных средств,pharmacy|pharmacology|pharmaceutical_chemistry,3.3

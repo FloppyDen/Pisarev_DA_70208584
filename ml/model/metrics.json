@@ -1,63 +1,24 @@
 {
-  "pairs": 7000,
-  "students": 700,
-  "programs": 10,
-  "positives": 700,
-  "negatives": 6300,
-  "positives_per_student_mean": 1.0,
-  "positives_per_student_max": 1,
-  "duplicate_pairs": 0,
-  "sources": {
-    "canonical": 7000
-  },
-  "dataset_source": "canonical",
-  "programs_csv": "/home/user/nir-matcher/backend/data/programs.csv",
-  "cv_folds": [
-    {
-      "fold": 1,
-      "f1": 0.9386,
-      "auc": 0.9984
-    },
-    {
-      "fold": 2,
-      "f1": 0.9104,
-      "auc": 0.9971
-    },
-    {
-      "fold": 3,
-      "f1": 0.922,
-      "auc": 0.9969
-    },
-    {
-      "fold": 4,
-      "f1": 0.9583,
-      "auc": 0.9986
-    },
-    {
-      "fold": 5,
-      "f1": 0.9388,
-      "auc": 0.9982
-    }
-  ],
-  "oof_auc": 0.9978,
-  "oof_average_precision": 0.9783,
-  "oof_f1": 0.9337,
+  "dataset": "ml/incoming/pairs_adapted.csv (synthetic, kaggle_edulix_hybrid, score dropped)",
+  "pairs": 108960,
+  "students": 13620,
+  "programs": 50,
+  "positives": 18455,
+  "negatives": 90505,
+  "oof_auc": 0.9607,
+  "oof_average_precision": 0.8748,
+  "pool_auc_micro": 0.9353,
+  "pool_auc_macro": 0.8675,
+  "baseline_coverage_macro": 0.7995,
+  "baseline_random": 0.5,
   "feature_importance": {
-    "req_coverage": 0.0045,
-    "tags_precision": 0.987,
+    "req_coverage": 0.4315,
+    "tags_precision": 0.101,
     "semantic_fallback": 0.0,
-    "gpa_margin": 0.007,
-    "gpa_ok": 0.0,
-    "year_norm": 0.0008,
-    "tier_ordinal": 0.0008
+    "gpa_margin": 0.3326,
+    "gpa_ok": 0.0755,
+    "year_norm": 0.0464,
+    "tier_ordinal": 0.013
   },
-  "neighbor_loo": {
-    "students": 700,
-    "k": 10,
-    "neighbor_recall_at_1": 0.9786,
-    "neighbor_recall_at_3": 1.0,
-    "baseline_random_at_1": 0.1
-  },
-  "trained_at": "2026-12-05T08:48:08",
-  "model_name": "gradient-boosting-v1"
+  "note": "score-колонка исключена; метрика R@1 непригодна (мультиметка), используется pool AUC"
 }

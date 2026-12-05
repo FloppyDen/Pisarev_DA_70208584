@@ -1,0 +1,32 @@
+{
+  "model": "gradient-boosting-v1",
+  "students": 13620,
+  "students_with_match": 9179,
+  "students_without_match": 4441,
+  "programs": 50,
+  "pairs_scored": 681000,
+  "accuracy_matchable": {
+    "top1": 0.9683,
+    "top3": 0.993,
+    "top5": 0.9952,
+    "top10": 0.9973
+  },
+  "top1_over_all_students": 0.6526,
+  "top1_labeled_share": 0.9291,
+  "coverage_baseline": {
+    "top1": 0.9354,
+    "top3": 0.9869,
+    "top5": 0.9943,
+    "top10": 0.9948
+  },
+  "by_gpa": {
+    "<3.0": 0.9647,
+    "3.0-3.5": 0.9665,
+    ">3.5": 0.9784
+  },
+  "by_tier": {
+    "graduate": 0.9838,
+    "postgraduate": 0.9037,
+    "undergraduate": 0.9452
+  }
+}

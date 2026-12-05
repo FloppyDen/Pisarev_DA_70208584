@@ -1,0 +1,128 @@
+{
+  "dataset": "ml/incoming/pairs_adapted.csv",
+  "pairs": 108960,
+  "students": 13620,
+  "programs": 50,
+  "positive_rate": 0.16937408223201175,
+  "folds": 5,
+  "pointwise": {
+    "roc_auc": 0.9609639547599429,
+    "average_precision": 0.8755500728776905
+  },
+  "pool_auc": {
+    "model": {
+      "micro": 0.9354,
+      "macro": 0.8677,
+      "programs": 48
+    },
+    "coverage": {
+      "micro": 0.8909,
+      "macro": 0.7995,
+      "programs": 48
+    },
+    "popularity": {
+      "micro": 0.8394,
+      "macro": 0.6868,
+      "programs": 48
+    },
+    "random": {
+      "micro": 0.4991,
+      "macro": 0.4977,
+      "programs": 48
+    }
+  },
+  "ranking": {
+    "model": {
+      "students": 9179,
+      "recall_at_1": 0.9705850310491339,
+      "recall_at_3": 0.9962958927987798,
+      "mrr": 0.9834355334900051
+    },
+    "coverage": {
+      "students": 9179,
+      "recall_at_1": 0.9207974724915569,
+      "recall_at_3": 0.9865998474779387,
+      "mrr": 0.9539574027671848
+    },
+    "gpa_margin": {
+      "students": 9179,
+      "recall_at_1": 0.2587427824381741,
+      "recall_at_3": 0.5243490576315503,
+      "mrr": 0.4682057647113642
+    },
+    "popularity": {
+      "students": 9179,
+      "recall_at_1": 0.7607582525329557,
+      "recall_at_3": 0.9571848785270727,
+      "mrr": 0.8603626808605502
+    },
+    "random": {
+      "students": 9179,
+      "recall_at_1": 0.25100773504739077,
+      "recall_at_3": 0.5690162327050877,
+      "mrr": 0.46722409848567487
+    }
+  },
+  "hardest_programs": [
+    {
+      "program_id": "NU210",
+      "positives": 74,
+      "ranked_first": 0,
+      "hit_rate": 0.0
+    },
+    {
+      "program_id": "VM460",
+      "positives": 31,
+      "ranked_first": 0,
+      "hit_rate": 0.0
+    },
+    {
+      "program_id": "MD220",
+      "positives": 1,
+      "ranked_first": 0,
+      "hit_rate": 0.0
+    },
+    {
+      "program_id": "GE260",
+      "positives": 71,
+      "ranked_first": 1,
+      "hit_rate": 0.0141
+    },
+    {
+      "program_id": "AG240",
+      "positives": 102,
+      "ranked_first": 2,
+      "hit_rate": 0.0196
+    },
+    {
+      "program_id": "GR210",
+      "positives": 498,
+      "ranked_first": 11,
+      "hit_rate": 0.0221
+    },
+    {
+      "program_id": "JM190",
+      "positives": 133,
+      "ranked_first": 3,
+      "hit_rate": 0.0226
+    },
+    {
+      "program_id": "SW410",
+      "positives": 122,
+      "ranked_first": 3,
+      "hit_rate": 0.0246
+    },
+    {
+      "program_id": "PU400",
+      "positives": 80,
+      "ranked_first": 2,
+      "hit_rate": 0.025
+    },
+    {
+      "program_id": "SO160",
+      "positives": 198,
+      "ranked_first": 6,
+      "hit_rate": 0.0303
+    }
+  ]
+}

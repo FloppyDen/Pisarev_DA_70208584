@@ -65,7 +65,9 @@ def main() -> int:
     h = requests.get(f"{BASE}/api/health").json()
     print("  ", h)
     check("модель обучена, а не эвристика", h["model_kind"] == "ml", h["ranker"])
-    check("10 программ", h["programs"] == 10)
+    check("справочник программ загружен", h["programs"] >= 10, f'{h["programs"]} программ')
+    check("программ столько же, сколько в programs.csv",
+          h["programs"] == len(open("backend/data/programs.csv", encoding="utf-8").read().strip().splitlines()) - 1)
 
     print("\n2. /api/students — реальные строки из CSV")
     data = requests.get(f"{BASE}/api/students").json()
