@@ -28,6 +28,10 @@ import streamlit as st
 
 API_BASE = os.getenv("NIR_API_BASE", "http://localhost:8000")
 
+# Сколько отзывов считаем минимумом, чтобы переобучение что-то изменило.
+# Ориентир: в корпусе ~109 тыс. пар, поэтому первые сотни оценок тонут в шуме.
+FEEDBACK_TARGET = 500
+
 # --- Русские подписи (в API уходят канонические значения) ---
 
 TIER_RU = {
@@ -205,12 +209,51 @@ def tier_label(tier: str) -> str:
     return TIER_RU.get(tier, tier)
 
 
+# --- Шкала оценок ---
+#
+# Модель обучена на четырёхбалльной шкале: GPA в корпусе 2.0-4.0, проходные
+# баллы в справочнике 2.5-3.6. Абитуриент же думает в пятибалльной, как в
+# зачётке. Поэтому на входе 0-5, а в модель уходит пересчёт.
+#
+# Коэффициент 0.8 линейный: 5.0 -> 4.0, 4.0 -> 3.2, 3.0 -> 2.4, 2.0 -> 1.6.
+# Он согласован с данными: средний балл по корпусу 3.04, типичный проходной
+# 2.95; студент с пятёрками попадает в потолок, с тройками — ниже порога.
+# Пересчёт нужен обязательно: без него пятибалльная 5.0 даёт gpa_margin,
+# обрезанный к 1.0, и вообще любая оценка выше 2.96 выглядит как «сдал с
+# запасом».
+
+GPA_SCALE = 4.0 / 5.0
+
+
+def gpa_to_model(gpa5: float) -> float:
+    """Пятибалльный балл -> четырёхбалльный, на котором обучена модель."""
+    return round(float(gpa5) * GPA_SCALE, 3)
+
+
+def gpa_to_display(gpa4: float) -> float:
+    """Проходной балл справочника (0-4) -> пятибалльный, для показа человеку."""
+    return round(float(gpa4) / GPA_SCALE, 2)
+
+
 # --- Оформление ---
 
 CSS = """
 <style>
   .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1080px; }
-  #MainMenu, footer, header { visibility: hidden; }
+  /* Служебный хром прячем по кнопкам, а не контейнерами. Кнопка разворота
+     боковой панели (stExpandSidebarButton) лежит внутри stToolbar, поэтому
+     `stToolbar { display: none }` и уж тем более `header { visibility: hidden }`
+     убивают единственный способ вернуть свёрнутую панель. */
+  #MainMenu, footer { visibility: hidden; }
+  [data-testid="stHeader"] { background: transparent; }
+  [data-testid="stDecoration"],
+  [data-testid="stStatusWidget"],
+  [data-testid="stAppDeployButton"],
+  [data-testid="stMainMenu"] { display: none; }
+  [data-testid="stExpandSidebarButton"],
+  [data-testid="stSidebarCollapseButton"] { display: flex; opacity: .55; }
+  [data-testid="stExpandSidebarButton"]:hover,
+  [data-testid="stSidebarCollapseButton"]:hover { opacity: 1; }
 
   .nir-head { border-bottom: 1px solid rgba(128,128,128,.25);
               padding-bottom: 1rem; margin-bottom: 1.6rem; }
@@ -294,14 +337,15 @@ def render_form(meta: dict) -> dict | None:
         year = st.select_slider("Курс", options=[1, 2, 3, 4], value=3, key="year")
     with c3:
         gpa = st.number_input(
-            "Средний балл (GPA)",
+            "Средний балл",
             min_value=0.0,
-            max_value=4.0,
-            value=3.5,
+            max_value=5.0,
+            value=4.30,
             step=0.05,
             format="%.2f",
             key="gpa",
-            help="По четырёхбалльной шкале.",
+            help="По пятибалльной шкале, как в зачётке: от 0 до 5. "
+            "Для модели значение пересчитывается в четырёхбалльную шкалу.",
         )
 
     st.markdown("**Навыки и интересы**")
@@ -338,7 +382,7 @@ def render_form(meta: dict) -> dict | None:
         "student": {
             "education_tier": TIER_LABEL_BY_RU[tier_ru],
             "education_year": int(year),
-            "gpa": float(gpa),
+            "gpa": gpa_to_model(gpa),
             "program_tags": tags,
         },
         "exclude_uuid": None,
@@ -356,6 +400,9 @@ def send_feedback(program_id: str, relevant: bool, student: dict) -> None:
     if err:
         st.error(f"Не удалось сохранить оценку: {err}")
     else:
+        # Сбрасываем кэш GET-запросов, иначе счётчик в панели покажет старое
+        # число ещё пять минут — до истечения ttl у api_get.
+        api_get.clear()
         st.toast("Спасибо, оценка сохранена.")
 
 
@@ -371,7 +418,7 @@ def render_card(item: dict, student: dict, rank: int, compact: bool = False) -> 
             st.markdown(f"**{rank}. {item['program_name']}**")
             st.markdown(
                 f'<div class="nir-meta">{item["program_id"]} · '
-                f'проходной балл {item["minimum_admission_gpa"]:.2f}</div>',
+                f'проходной балл {gpa_to_display(item["minimum_admission_gpa"]):.2f} из 5</div>',
                 unsafe_allow_html=True,
             )
         with head[1]:
@@ -465,6 +512,22 @@ def render_sidebar(health: dict, meta: dict) -> None:
             "уровень обучения, курс, средний балл и интересы."
         )
 
+        # Счётчик оценок держим на виду, а не в «Технических подробностях»:
+        # по нему видно, набралось ли уже достаточно отзывов для переобучения.
+        stats = api_get("/api/feedback/stats") or {}
+        total = int(stats.get("total", 0))
+        yes = int(stats.get("relevant", 0))
+        no = int(stats.get("irrelevant", 0))
+
+        st.divider()
+        st.markdown(f"**Оценок собрано: {total}**")
+        if total:
+            st.caption(f"Подходит — {yes}, не подходит — {no}.")
+        st.progress(
+            min(total / FEEDBACK_TARGET, 1.0),
+            text=f"{total} из {FEEDBACK_TARGET} до переобучения",
+        )
+
         with st.expander("Технические подробности"):
             st.caption(f"Источник данных: {API_BASE}")
             st.write(f"Ранжировщик: `{health.get('ranker', '—')}`")
@@ -475,9 +538,6 @@ def render_sidebar(health: dict, meta: dict) -> None:
                 st.write(f"F1: `{m.get('oof_f1', '—')}`")
             elif info:
                 st.warning("Обученная модель не загружена.")
-            stats = api_get("/api/feedback/stats")
-            if stats:
-                st.write(f"Оценок собрано: `{stats['total']}`")
 
 
 def main() -> None:
