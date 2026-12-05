@@ -14,10 +14,11 @@ import sys
 import time
 from pathlib import Path
 
+import requests
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import api_delete, api_get_now, api_post, api_upload  # noqa: E402
+from common import API_BASE, api_delete, api_get_now, api_post, api_upload  # noqa: E402
 
 st.set_page_config(page_title="Управление — НИР Matcher", page_icon=None, layout="wide")
 
@@ -79,7 +80,9 @@ else:
         f"sha256 {active.get('sha')}"
     )
 
-tab_data, tab_train, tab_models = st.tabs(["Данные", "Обучение", "Модели"])
+tab_data, tab_train, tab_models, tab_scrape = st.tabs(
+    ["Данные", "Обучение", "Модели", "GradCafe"]
+)
 
 
 # ------------------------------------------------------------------ данные
@@ -396,3 +399,177 @@ with tab_models:
             st.error(err)
         else:
             st.success(f"Подхвачено: `{resp['ranker']}`")
+
+
+# ------------------------------------------------------------------ GradCafe
+
+with tab_scrape:
+    st.subheader("Сбор данных с The GradCafe")
+    st.caption(
+        "Витрина результатов зарубежных программ: направление, уровень, решение, GPA. "
+        "Нужна как внешний ориентир по GPA, а не как обучающие пары — тегов и наших "
+        "`program_id` там нет."
+    )
+
+    seasons = ["Fall 2026", "Spring 2027", "Spring 2026", "Fall 2025", ""]
+    c1, c2, c3 = st.columns(3)
+    season = c1.selectbox(
+        "Сезон", seasons, index=0, key="gc_season",
+        format_func=lambda s: s or "любой",
+    )
+    degree = c2.selectbox("Уровень", ["", "PhD", "Masters", "MFA"], key="gc_degree",
+                          format_func=lambda s: s or "любой")
+    decision = c3.selectbox("Решение", ["", "Accepted", "Rejected"], key="gc_decision",
+                            format_func=lambda s: s or "любое")
+
+    c4, c5, c6 = st.columns(3)
+    target = c4.slider("Сколько записей", 20, 2000, 400, step=20, key="gc_target")
+    delay = c5.slider("Пауза между запросами, с", 1.0, 5.0, 1.5, step=0.5, key="gc_delay")
+    c6.metric("Страниц будет", target // 20 + 1)
+
+    st.caption(
+        f"Сайт содержит около 950 тысяч записей; берётся последний срез, поэтому "
+        f"выборка смещена по свежести. {target} записей — примерно "
+        f"{int(target // 20 * delay)} секунд запросов."
+    )
+
+    if st.button("Собрать", type="primary", key="gc_start"):
+        st.session_state.pop("gc_job", None)
+        resp, err = api_post(
+            "/api/admin/scrape",
+            {
+                "target": target,
+                "season": season or None,
+                "degree": degree or None,
+                "decision": decision or None,
+                "delay": delay,
+            },
+        )
+        if err:
+            st.error(err)
+        else:
+            st.session_state["gc_job"] = resp["id"]
+            st.rerun()
+
+    job_id = st.session_state.get("gc_job")
+    if job_id:
+        job = api_get_now(f"/api/admin/scrape/{job_id}")
+        if job:
+            meta = job.get("meta") or {}
+            if job.get("status") == "running":
+                collected = meta.get("collected") or 0
+                st.info(f"Собираю: {collected} из {target} записей")
+                st.progress(min(collected / max(target, 1), 1.0))
+                with st.expander("Журнал", expanded=True):
+                    st.code("\n".join((job.get("log") or [])[-15:]) or "…", language="text")
+                time.sleep(1.5)
+                st.rerun()
+            elif job.get("status") == "done":
+                res = job.get("result") or {}
+                st.success(f"Собрано {res.get('records')} записей из {res.get('total')} в срезе")
+                with st.expander("Журнал", expanded=False):
+                    st.code("\n".join(job.get("log") or []), language="text")
+                st.session_state["gc_file"] = res.get("path")
+            else:
+                st.error("Сбор не удался — смотрите журнал")
+                st.code("\n".join((job.get("log") or [])[-20:]), language="text")
+
+    # --- разбор: и загруженный, и просто выбранный файл
+    grad_files = [
+        i for i in items
+        if i["path"].startswith("ml/incoming/uploads/gradcafe_") and i["path"].endswith(".csv")
+    ]
+    if grad_files:
+        st.divider()
+        st.markdown("**Сводка по выгрузке**")
+        labels = [f"{mb(f['size_mb'])} · {f['path']}" for f in grad_files]
+        default = st.session_state.get("gc_file")
+        idx = next((i for i, f in enumerate(grad_files) if f["path"] == default), 0)
+        picked = st.selectbox("Выгрузка", labels, index=idx, key="gc_pick")
+        path = grad_files[labels.index(picked)]["path"]
+
+        b1, b2 = st.columns([1, 1])
+        if b1.button("Пересчитать сводку", key="gc_agg"):
+            with st.spinner("Считаю…"):
+                st.session_state["gc_stats"] = api_post("/api/admin/scrape/aggregate", {"path": path})[0]
+        if b2.button("Предложить пороги GPA", key="gc_propose"):
+            resp, err = api_post("/api/admin/scrape/propose", {"path": path})
+            if err:
+                st.error(err)
+            else:
+                st.success(
+                    f"Готово: изменено {resp['changed']} из {resp['total']} программ. "
+                    f"Файл: {resp['path']}"
+                )
+                st.caption(resp["note"])
+                if resp.get("changes"):
+                    st.dataframe(resp["changes"], use_container_width=True, hide_index=True)
+
+        stats = st.session_state.get("gc_stats")
+        if stats:
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Записей", stats.get("records"))
+            k2.metric("С GPA", stats.get("with_gpa"))
+            k3.metric("Направлений", len(stats.get("programs", [])))
+            cov = (stats.get("comparison") or {}).get("coverage")
+            k4.metric("Стыковка с нашими", f"{cov:.0%}" if isinstance(cov, float) else "—")
+
+            rows = [
+                {
+                    "Направление": p["program"],
+                    "Записей": p["records"],
+                    "С GPA": p["with_gpa"],
+                    "Медиана GPA": p["gpa_median"],
+                    "Медиана поступивших": p["accepted_median"],
+                    "Медиана отказов": p["rejected_median"],
+                    "Доля поступивших": p["accept_rate"],
+                }
+                for p in stats.get("programs", [])[:30]
+            ]
+            st.dataframe(rows, use_container_width=True, hide_index=True)
+
+            comp = stats.get("comparison") or {}
+            if comp.get("rows"):
+                st.markdown("**Сверка с `programs.csv`**")
+                st.caption(comp.get("note", ""))
+                st.dataframe(
+                    [
+                        {
+                            "Направление GradCafe": r["gradcafe_program"],
+                            "Наши теги": ", ".join(r["our_tags"]),
+                            "Поступивших, медиана": r["accepted_median"],
+                            "Наш порог": r["our_min_gpa_median"],
+                            "Разница": r["delta"],
+                            "Предложение": r["suggested_min_gpa"],
+                            "Оценка": r["flag"],
+                        }
+                        for r in comp["rows"][:25]
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                if comp.get("unmatched"):
+                    st.caption(
+                        "Не сопоставились (нет близкого тега): "
+                        + ", ".join(comp["unmatched"][:12])
+                    )
+
+        # Файл тянется один раз на путь, а не на каждую перерисовку: страница
+        # перезапускается после любого клика, и без кэша каждый клик означал бы
+        # лишний запрос за теми же байтами.
+        cache_key = f"gc_bytes::{path}"
+        if cache_key not in st.session_state:
+            try:
+                resp = requests.get(
+                    f"{API_BASE}/api/admin/datasets/download", params={"path": path}, timeout=30
+                )
+                st.session_state[cache_key] = resp.content if resp.status_code == 200 else b""
+            except requests.RequestException:
+                st.session_state[cache_key] = b""
+        st.download_button(
+            "Скачать CSV",
+            data=st.session_state[cache_key],
+            file_name=path.split("/")[-1],
+            mime="text/csv",
+            key="gc_download",
+        )

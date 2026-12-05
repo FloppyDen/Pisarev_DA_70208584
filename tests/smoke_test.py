@@ -154,7 +154,42 @@ def main() -> int:
     mv = requests.get(f"{BASE}/api/admin/models", timeout=15).json()
     check("список версий отвечает", "items" in mv and "active" in mv, f"версий: {len(mv['items'])}")
 
-    print("\n9. Перезагрузка модели")
+    print("\n9. Скрапер GradCafe (офлайн, без обращения к сайту)")
+    # Проверяется разбор и сводка, а не сеть: тест не должен падать, когда у
+    # сайта Cloudflare или у машины нет интернета.
+    fixture = Path("ml/incoming/uploads/_smoke_gradcafe.csv")
+    fixture.parent.mkdir(parents=True, exist_ok=True)
+    fixture.write_text(
+        "id,school,program,level,decision,season,ugpa,status,created_at\n"
+        "1,Uni A,Computer Science,PhD,Accepted,Fall 2026,3.9,American,2026-11-01\n"
+        "2,Uni B,Computer Science,PhD,Rejected,Fall 2026,3.1,American,2026-11-02\n"
+        "3,Uni C,Computer Science,Masters,Accepted,Fall 2026,,International,2026-11-03\n"
+        "4,Uni D,Physics,PhD,Accepted,Fall 2026,3.8,American,2026-11-04\n",
+        encoding="utf-8",
+    )
+    try:
+        agg = post("/api/admin/scrape/aggregate", {"path": str(fixture)}).json()
+        check("сводка посчитана", agg["records"] == 4, str(agg.get("records")))
+        check("пустой GPA не считается баллом", agg["with_gpa"] == 3, str(agg.get("with_gpa")))
+        cs = next(p for p in agg["programs"] if p["program"] == "Computer Science")
+        check("медиана по направлению", cs["gpa_median"] == 3.5, str(cs["gpa_median"]))
+        check("медиана поступивших", cs["accepted_median"] == 3.9, str(cs["accepted_median"]))
+        check("отказы отдельно", cs["rejected_median"] == 3.1, str(cs["rejected_median"]))
+        check("стыковка с нашими тегами", len(agg["comparison"]["rows"]) >= 1,
+              f"покрытие {agg['comparison']['coverage']}")
+
+        prop = post("/api/admin/scrape/propose", {"path": str(fixture)}).json()
+        check("предложение порогов создано", prop["changed"] >= 1, f"{prop['changed']} программ")
+        check("оригинал programs.csv не изменён", "programs_suggested_" in prop["path"])
+
+        dl = requests.get(f"{BASE}/api/admin/datasets/download", params={"path": str(fixture)}, timeout=10)
+        check("скачивание файла работает", dl.status_code == 200 and dl.text.startswith("id,"))
+        bad = requests.get(f"{BASE}/api/admin/datasets/download", params={"path": "../../etc/passwd"}, timeout=10)
+        check("скачивание вне проекта отбивается", bad.status_code == 400, str(bad.status_code))
+    finally:
+        fixture.unlink(missing_ok=True)
+
+    print("\n10. Перезагрузка модели")
     rl = post("/api/model/reload", {})
     check("reload → обученная модель", rl.status_code == 200 and rl.json()["ranker"] == "gradient-boosting-v1",
           str(rl.status_code))
