@@ -1,12 +1,17 @@
 """FRONTEND: Streamlit-интерфейс НИР Matcher.
 
 Здесь только представление и вызовы API. Никакой логики матчинга, никаких
-обращений к CSV или к модели — всё это на стороне backend. Если интерфейс
-надо поменять, меняется этот файл и только он.
+обращений к CSV или к модели — всё это на стороне backend. Если интерфейс надо
+поменять, меняется этот файл и только он.
 
-Анкета собрана только из полей students.csv: education_tier, education_year,
-gpa, program_tags. Демо-значений в форме нет: стартовые значения и профиль
-для подстановки берутся из реального students.csv через /api/students.
+Анкета собрана только из полей, которые заполняет сам абитуриент:
+education_tier, education_year, gpa, program_tags. Выбора готового профиля из
+students.csv здесь нет — это лицевая панель, и внутренние данные датасета
+человеку видеть незачем.
+
+Русские подписи уровней и тегов — только для отображения. В API уходят
+канонические значения (undergraduate, data_science, ...), иначе признаки не
+совпадут со словарём.
 
 Запуск:
     python app.py ui           # рекомендовано (подставит адрес API)
@@ -23,7 +28,218 @@ import streamlit as st
 
 API_BASE = os.getenv("NIR_API_BASE", "http://localhost:8000")
 
-st.set_page_config(page_title="НИР Matcher", page_icon="🎓", layout="wide")
+# --- Русские подписи (в API уходят канонические значения) ---
+
+TIER_RU = {
+    "undergraduate": "Бакалавриат",
+    "graduate": "Магистратура",
+    "postgraduate": "Аспирантура",
+}
+
+TAG_RU = {
+    "accounting": "бухгалтерский учёт",
+    "aerodynamics": "аэродинамика",
+    "aerospace": "аэрокосмическая техника",
+    "agriculture": "сельское хозяйство",
+    "analysis": "анализ",
+    "analytics": "аналитика",
+    "anatomy": "анатомия",
+    "animal_health": "здоровье животных",
+    "architecture": "архитектура",
+    "archival_research": "архивные исследования",
+    "argumentation": "аргументация",
+    "artificial_intelligence": "искусственный интеллект",
+    "audit": "аудит",
+    "automation": "автоматизация",
+    "behavior": "поведение",
+    "biology": "биология",
+    "biomedical": "биомедицина",
+    "biotech": "биотехнологии",
+    "branding": "брендинг",
+    "business": "бизнес",
+    "chemical_engineering": "химическая инженерия",
+    "chemistry": "химия",
+    "civil_engineering": "гражданское строительство",
+    "clinical_practice": "клиническая практика",
+    "coaching": "коучинг",
+    "community": "работа с сообществом",
+    "composition": "композиция",
+    "computer_science": "информатика",
+    "counseling": "консультирование",
+    "culinary": "кулинария",
+    "cybersecurity": "кибербезопасность",
+    "data": "данные",
+    "data_science": "наука о данных",
+    "deep_learning": "глубокое обучение",
+    "design": "дизайн",
+    "didactics": "дидактика",
+    "digital_marketing": "цифровой маркетинг",
+    "diplomacy": "дипломатия",
+    "drawing": "черчение",
+    "ecology": "экология",
+    "economics": "экономика",
+    "education": "образование",
+    "electrical_engineering": "электротехника",
+    "embedded": "встраиваемые системы",
+    "environmental_science": "науки об окружающей среде",
+    "experiment": "эксперимент",
+    "fieldwork": "полевые исследования",
+    "film": "кинематограф",
+    "finance": "финансы",
+    "food_science": "пищевые технологии",
+    "geoinformatics": "геоинформатика",
+    "geology": "геология",
+    "gis": "ГИС",
+    "governance": "государственное управление",
+    "graphics": "графика",
+    "health": "здравоохранение",
+    "history": "история",
+    "hospitality": "гостиничное дело",
+    "hr": "управление персоналом",
+    "industrial_engineering": "промышленная инженерия",
+    "instrumentation": "приборы и измерения",
+    "international_relations": "международные отношения",
+    "journalism": "журналистика",
+    "kitchen_management": "управление кухней",
+    "lab_work": "лабораторная работа",
+    "laboratory": "лаборатория",
+    "languages": "языки",
+    "law": "право",
+    "legal_writing": "юридическое письмо",
+    "linguistics": "лингвистика",
+    "logistics": "логистика",
+    "machine_learning": "машинное обучение",
+    "management": "менеджмент",
+    "mapping": "картография",
+    "marketing": "маркетинг",
+    "materials_science": "материаловедение",
+    "mathematics": "математика",
+    "mechanical_engineering": "машиностроение",
+    "mechanics": "механика",
+    "media": "медиа",
+    "medicine": "медицина",
+    "music": "музыка",
+    "nanotechnology": "нанотехнологии",
+    "networks": "сети",
+    "nlp": "обработка естественного языка",
+    "nursing": "сестринское дело",
+    "operations_research": "исследование операций",
+    "optimization": "оптимизация",
+    "organic_chemistry": "органическая химия",
+    "organizational_behavior": "организационное поведение",
+    "patient_care": "уход за пациентами",
+    "pedagogy": "педагогика",
+    "performance": "исполнительское искусство",
+    "pharmaceutical_chemistry": "фармацевтическая химия",
+    "pharmacology": "фармакология",
+    "pharmacy": "фармация",
+    "physics": "физика",
+    "physiology": "физиология",
+    "policy": "политика",
+    "policy_analysis": "анализ политики",
+    "process_design": "проектирование процессов",
+    "procurement": "закупки",
+    "product": "продукт",
+    "proofs": "доказательства",
+    "psychology": "психология",
+    "public_administration": "государственное управление",
+    "qualitative_methods": "качественные методы",
+    "recruiting": "подбор персонала",
+    "remote_sensing": "дистанционное зондирование",
+    "reporting": "отчётность",
+    "research": "исследования",
+    "robotics": "робототехника",
+    "security": "безопасность",
+    "seo": "поисковая оптимизация",
+    "service_management": "управление сервисом",
+    "signals": "обработка сигналов",
+    "simulation": "моделирование",
+    "social_research": "социальные исследования",
+    "social_work": "социальная работа",
+    "sociology": "социология",
+    "software": "разработка ПО",
+    "soil_science": "почвоведение",
+    "sports_science": "спортивная наука",
+    "stagecraft": "сценическая техника",
+    "statistics": "статистика",
+    "storytelling": "сторителлинг",
+    "structures": "строительные конструкции",
+    "supply_chain": "цепочки поставок",
+    "surveying": "геодезия",
+    "sustainability": "устойчивое развитие",
+    "theatre": "театр",
+    "thermodynamics": "термодинамика",
+    "tourism": "туризм",
+    "translation": "перевод",
+    "urban_planning": "градостроительство",
+    "ux": "UX-дизайн",
+    "veterinary": "ветеринария",
+    "video_editing": "видеомонтаж",
+    "writing": "письмо",
+    # бытовые теги, встречающиеся в анкетах
+    "art": "искусство",
+    "content_creation": "создание контента",
+    "debate": "дебаты",
+    "english": "английский язык",
+    "entrepreneurship": "предпринимательство",
+    "gaming": "игры",
+    "hardware": "аппаратное обеспечение",
+    "internship": "стажировка",
+    "leadership": "лидерство",
+    "open_source": "открытый код",
+    "philosophy": "философия",
+    "sports": "спорт",
+    "teaching": "преподавание",
+    "volunteering": "волонтёрство",
+}
+
+TIER_LABEL_BY_RU = {v: k for k, v in TIER_RU.items()}
+
+
+def tag_label(tag: str) -> str:
+    """Русская подпись тега; неизвестный тег показываем как есть."""
+    return TAG_RU.get(tag, tag.replace("_", " "))
+
+
+def tier_label(tier: str) -> str:
+    return TIER_RU.get(tier, tier)
+
+
+# --- Оформление ---
+
+CSS = """
+<style>
+  .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1080px; }
+  #MainMenu, footer, header { visibility: hidden; }
+
+  .nir-head { border-bottom: 1px solid rgba(128,128,128,.25);
+              padding-bottom: 1rem; margin-bottom: 1.6rem; }
+  .nir-head h1 { font-size: 1.85rem; font-weight: 650; letter-spacing: -.02em;
+                 margin: 0 0 .35rem 0; }
+  .nir-head p { opacity: .72; font-size: .94rem; margin: 0; line-height: 1.5; }
+
+  .nir-step { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em;
+              opacity: .55; margin-bottom: .2rem; }
+
+  .nir-score { font-size: 1.32rem; font-weight: 650; letter-spacing: -.02em; }
+  .nir-score small { font-size: .8rem; font-weight: 400; opacity: .6; }
+
+  .nir-meta { font-size: .82rem; opacity: .62; }
+
+  .nir-req { font-size: .88rem; opacity: .85; margin-top: .35rem; }
+
+  .nir-tag { display: inline-block; padding: .1rem .5rem; margin: .12rem .18rem .12rem 0;
+             border-radius: 999px; font-size: .8rem;
+             background: rgba(128,128,128,.14); }
+  .nir-tag-ok { background: rgba(46,160,67,.18); }
+  .nir-tag-miss { background: rgba(191,90,90,.16); }
+
+  .stButton > button[kind="primary"] { border-radius: 8px; font-weight: 600;
+                                       padding: .55rem 1rem; }
+  .stButton > button { border-radius: 8px; }
+  div[data-testid="stMetricValue"] { font-size: 1.4rem; }
+</style>
+"""
 
 
 # --- Работа с API ---
@@ -36,7 +252,10 @@ def api_get(path: str):
         resp.raise_for_status()
         return resp.json()
     except requests.RequestException as exc:
-        st.error(f"Бэкенд недоступен ({exc}). Запустите: python app.py api")
+        st.error(
+            "Сервис подбора недоступен. Запустите backend: `python app.py api`.\n\n"
+            f"Техническая информация: {exc}"
+        )
         return None
 
 
@@ -51,252 +270,232 @@ def api_post(path: str, payload: dict):
             return None, f"Ошибка {resp.status_code}: {detail}"
         return resp.json(), None
     except requests.RequestException as exc:
-        return None, f"Бэкенд недоступен: {exc}"
+        return None, f"Сервис недоступен: {exc}"
 
 
-def median(values):
-    s = sorted(values)
-    n = len(s)
-    if not n:
-        return 0.0
-    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+# --- Анкета ---
 
 
-def student_label(s: dict) -> str:
-    return (
-        f"{s['uuid'][:8]} · {s['program_id']} ({s['program_name']}) · "
-        f"{s['education_tier']}, {s['education_year']} курс · GPA {s['gpa']:.2f}"
-    )
+def render_form(meta: dict) -> dict | None:
+    """Анкета абитуриента. Возвращает payload для /api/match или None."""
+    st.markdown('<div class="nir-step">Шаг 1 — анкета</div>', unsafe_allow_html=True)
+    st.subheader("Расскажите о себе")
 
-
-# --- Шаг 1: форма опроса (только поля из students.csv) ---
-
-
-def init_state(students: list, meta: dict) -> None:
-    """Стартовые значения — из реального CSV, а не из головы разработчика."""
-    if "tiers" in st.session_state:
-        return
-    first = students[0] if students else None
-    st.session_state["tiers"] = meta.get("tiers", ["undergraduate", "graduate", "postgraduate"])
-    st.session_state["years"] = meta.get("years", [1, 2, 3, 4])
-    st.session_state["tier"] = first["education_tier"] if first else "undergraduate"
-    st.session_state["year"] = int(first["education_year"]) if first else 1
-    st.session_state["gpa"] = float(first["gpa"]) if first else round(median([s["gpa"] for s in students]), 2)
-    st.session_state["tags"] = list(first["program_tags"]) if first else []
-    st.session_state["exclude_uuid"] = first["uuid"] if first else None
-    st.session_state["source_label"] = student_label(first) if first else ""
-
-
-def apply_real_student() -> None:
-    """Callback: подставить профиль выбранного реального ученика."""
-    label = st.session_state.get("source_student")
-    picked = st.session_state.get("_by_label", {}).get(label)
-    if not picked:
-        return
-    st.session_state["tier"] = picked["education_tier"]
-    st.session_state["year"] = int(picked["education_year"])
-    st.session_state["gpa"] = float(picked["gpa"])
-    st.session_state["tags"] = list(picked["program_tags"])
-    st.session_state["exclude_uuid"] = picked["uuid"]
-    st.session_state["source_label"] = student_label(picked)
-
-
-def render_form(meta: dict, students: list) -> dict | None:
-    st.subheader("Анкета ученика")
-
-    labels = [student_label(s) for s in students]
-    st.session_state["_by_label"] = {student_label(s): s for s in students}
-
-    st.selectbox(
-        f"Профиль из реального датасета (students.csv, {len(students)} записей)",
-        options=labels,
-        key="source_student",
-        on_change=apply_real_student,
-        help="Выбранная запись подставляется в анкету как есть. Этот ученик исключается "
-             "из списка похожих, иначе он сравнится сам с собой.",
-    )
-
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3 = st.columns([1.2, 1, 1])
     with c1:
-        st.selectbox("Уровень обучения", st.session_state["tiers"], key="tier")
+        tier_ru = st.selectbox(
+            "Уровень обучения",
+            list(TIER_RU.values()),
+            index=0,
+            key="tier_ru",
+            help="Ступень, на которую вы поступаете или на которой учитесь.",
+        )
     with c2:
-        st.select_slider("Курс", options=st.session_state["years"], key="year")
+        year = st.select_slider("Курс", options=[1, 2, 3, 4], value=3, key="year")
     with c3:
-        st.number_input(
-            "GPA", min_value=0.0, max_value=4.0, step=0.01, format="%.2f", key="gpa"
+        gpa = st.number_input(
+            "Средний балл (GPA)",
+            min_value=0.0,
+            max_value=4.0,
+            value=3.5,
+            step=0.05,
+            format="%.2f",
+            key="gpa",
+            help="По четырёхбалльной шкале.",
         )
 
-    st.markdown("**Теги навыков и интересов** (`program_tags`)")
-    st.multiselect(
-        "program_tags",
+    st.markdown("**Навыки и интересы**")
+    selected = st.multiselect(
+        "Выберите всё, что вам близко",
         options=meta.get("tags", []),
+        format_func=tag_label,
         key="tags",
-        help="Словарь тегов собран из programs.csv и students.csv. Основной сигнал отбора.",
+        help="Чем больше подходящих тегов, тем точнее подбор.",
     )
+
     custom_raw = st.text_input(
-        "Свой тег (через запятую, опционально)",
+        "Свои темы (через запятую)",
         value="",
-        help="Теги вне словаря попадут в профиль как есть",
-    )
-    custom_tags = [t.strip().lower() for t in custom_raw.split(",") if t.strip()]
-
-    st.caption(
-        f"Профиль-источник: {st.session_state['source_label'] or '—'} · "
-        f"исключается из сравнения: {st.session_state['exclude_uuid'] or 'нет'}"
+        placeholder="необязательно",
+        key="custom_raw",
+        help="Если нужной темы нет в списке — впишите своими словами.",
     )
 
-    st.divider()
-    if not st.button("🔍 Подобрать НИР", type="primary", use_container_width=True):
+    submitted = st.button(
+        "Подобрать программу", type="primary", use_container_width=True
+    )
+
+    if not submitted:
         return None
 
-    tags = list(dict.fromkeys(st.session_state["tags"] + custom_tags))
+    custom_tags = [t.strip().lower() for t in custom_raw.split(",") if t.strip()]
+    tags = list(dict.fromkeys(list(selected) + custom_tags))
     if not tags:
-        st.error("Выберите хотя бы один тег навыка/интереса.")
+        st.error("Выберите хотя бы один навык или интерес.")
         return None
 
     return {
         "student": {
-            "education_tier": st.session_state["tier"],
-            "education_year": int(st.session_state["year"]),
-            "gpa": float(st.session_state["gpa"]),
+            "education_tier": TIER_LABEL_BY_RU[tier_ru],
+            "education_year": int(year),
+            "gpa": float(gpa),
             "program_tags": tags,
         },
-        "exclude_uuid": st.session_state["exclude_uuid"],
+        "exclude_uuid": None,
     }
 
 
-# --- Шаг 15: обратная связь ---
+# --- Обратная связь ---
 
 
-def send_feedback(program_id: str, relevant: bool, student: dict):
+def send_feedback(program_id: str, relevant: bool, student: dict) -> None:
     _, err = api_post(
         "/api/feedback",
         {"program_id": program_id, "relevant": relevant, "student": student, "comment": ""},
     )
     if err:
-        st.error(f"Не удалось отправить оценку: {err}")
+        st.error(f"Не удалось сохранить оценку: {err}")
     else:
-        st.toast("Спасибо! Оценка сохранена для дообучения модели 📈")
+        st.toast("Спасибо, оценка сохранена.")
 
 
-# --- Шаг 14: карточки программ ---
+# --- Карточки программ ---
 
 
-def render_neighbors(meta: dict):
-    """Сравнение с реальными учениками — то, ради чего и подключён students.csv."""
-    neighbors = meta.get("neighbors", [])
-    if not neighbors:
-        return
-    with st.expander(
-        f"👥 Похожие реальные ученики ({len(neighbors)} из {meta.get('students_in_dataset', 0)} в датасете)",
-        expanded=True,
-    ):
-        st.caption(
-            f"Вес голоса соседей в итоговом скоре: {meta.get('neighbor_blend', 0):.0%}. "
-            "Похожесть: теги (jaccard + cosine), близость GPA, уровень и курс."
-        )
-        st.dataframe(
-            [
-                {
-                    "uuid": n["uuid"][:8],
-                    "программа": n["program_id"],
-                    "уровень": n["education_tier"],
-                    "курс": n["education_year"],
-                    "GPA": round(n["gpa"], 2),
-                    "похожесть": round(n["similarity"], 3),
-                    "общие теги": ", ".join(n["shared_tags"]),
-                }
-                for n in neighbors
-            ],
-            use_container_width=True,
-            hide_index=True,
-        )
+def render_card(item: dict, student: dict, rank: int, compact: bool = False) -> None:
+    pct = item["match_percent"]
+
+    with st.container(border=True):
+        head = st.columns([0.62, 0.38])
+        with head[0]:
+            st.markdown(f"**{rank}. {item['program_name']}**")
+            st.markdown(
+                f'<div class="nir-meta">{item["program_id"]} · '
+                f'проходной балл {item["minimum_admission_gpa"]:.2f}</div>',
+                unsafe_allow_html=True,
+            )
+        with head[1]:
+            st.markdown(
+                f'<div class="nir-score" style="text-align:right">{pct}%'
+                f'<br><small>соответствие</small></div>',
+                unsafe_allow_html=True,
+            )
+        st.progress(min(pct / 100, 1.0))
+
+        if compact:
+            return
+
+        if item["matched_tags"]:
+            chips = "".join(
+                f'<span class="nir-tag nir-tag-ok">{tag_label(t)}</span>'
+                for t in item["matched_tags"]
+            )
+            st.markdown(f"**Подходит:** {chips}", unsafe_allow_html=True)
+
+        if item["missing_tags"]:
+            chips = "".join(
+                f'<span class="nir-tag nir-tag-miss">{tag_label(t)}</span>'
+                for t in item["missing_tags"]
+            )
+            st.markdown(f"**Стоит подтянуть:** {chips}", unsafe_allow_html=True)
+
+        with st.expander("Все требования программы"):
+            chips = "".join(
+                f'<span class="nir-tag">{tag_label(t)}</span>'
+                for t in item["skill_requirements"]
+            )
+            st.markdown(chips, unsafe_allow_html=True)
+
+        fb = st.columns([1, 1, 2])
+        with fb[0]:
+            if st.button("Подходит", key=f"yes_{item['program_id']}"):
+                send_feedback(item["program_id"], True, student)
+        with fb[1]:
+            if st.button("Не подходит", key=f"no_{item['program_id']}"):
+                send_feedback(item["program_id"], False, student)
 
 
-def render_results(resp: dict, student: dict):
+def render_results(resp: dict, student: dict) -> None:
     meta = resp.get("meta", {})
     items = resp.get("items", [])
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Программ оценено", meta.get("programs_count", len(items)))
-    c2.metric("Ранжировщик", meta.get("ranker", "—"))
-    c3.metric("Учеников в сравнении", meta.get("students_in_dataset", 0))
-    c4.metric("Время", f"{meta.get('elapsed_ms', 0)} мс")
+    st.markdown('<div class="nir-step">Шаг 2 — результат</div>', unsafe_allow_html=True)
 
     if meta.get("model_kind") != "ml":
         st.warning(
-            "Активна эвристика, а не обученная модель. Запустите `python -m ml.train` "
-            "и `POST /api/model/reload` — иначе «реальные данные» в скоре только соседи."
+            "Сервис работает на упрощённом правиле, а не на обученной модели. "
+            "Результаты могут быть неточными."
         )
 
-    render_neighbors(meta)
-
     if not items:
-        st.info("Программ нет — проверьте данные programs.csv")
+        st.info("Подходящих программ не нашлось. Попробуйте добавить теги.")
         return
 
-    for item in items:
-        pct = item["match_percent"]
-        icon = "🟢" if pct >= 70 else ("🟠" if pct >= 45 else "⚪")
-
-        with st.container(border=True):
-            head = st.columns([0.6, 0.15, 0.25])
-            with head[0]:
-                st.markdown(f"**{icon} {item['program_name']}**")
-                st.caption(
-                    f"{item['program_id']} · мин. GPA: {item['minimum_admission_gpa']:.2f}"
-                )
-            with head[1]:
-                st.metric("Подход", f"{pct}%")
-            with head[2]:
-                st.progress(min(pct / 100, 1.0))
-
-            support, share = item.get("neighbor_support", 0), item.get("neighbor_share", 0)
-            k = meta.get("neighbor_k", 0)
-            if k:
-                st.caption(
-                    f"👥 {support} из {k} похожих реальных учеников учатся здесь "
-                    f"({share:.0%} голоса соседей)"
-                )
-
-            req_line = " · ".join(f"`{t}`" for t in item["skill_requirements"])
-            st.markdown(f"Требования: {req_line}")
-
-            if item["matched_tags"]:
-                st.markdown(
-                    "**✅ Совпавшие теги:** " + " · ".join(f"`{t}`" for t in item["matched_tags"])
-                )
-            if item["missing_tags"]:
-                st.markdown(
-                    "**📌 Чего не хватает:** " + " · ".join(f"`{t}`" for t in item["missing_tags"])
-                )
-
-            with st.expander("Почему такой скор? (вклад признаков)"):
-                st.write(
-                    " · ".join(
-                        f"{e['feature']} = {e['value']} → {e['contribution']:+.3f}"
-                        for e in item["explanation"]
-                    )
-                )
-                st.caption(
-                    f"скор модели {item['match_score']:.3f} · "
-                    f"из них голос реальных соседей {share:.3f}"
-                )
-
-            fb = st.columns([1, 1, 4])
-            with fb[0]:
-                if st.button("👍 Релевантно", key=f"ok_{item['program_id']}"):
-                    send_feedback(item["program_id"], True, student)
-            with fb[1]:
-                if st.button("👎 Не релевантно", key=f"no_{item['program_id']}"):
-                    send_feedback(item["program_id"], False, student)
-
-
-def main():
-    st.title("🎓 НИР Matcher")
+    st.subheader("Подходящие программы")
     st.caption(
-        "Подбор НИР-программ по анкете. Анкета — поля students.csv, "
-        "сравнение — с реальными учениками из того же файла."
+        f"Проверено {meta.get('programs_count', len(items))} программ каталога. "
+        "Процент показывает, насколько профиль соответствует программе."
+    )
+
+    detailed = min(3, len(items))
+    for i, item in enumerate(items[:detailed], start=1):
+        render_card(item, student, i)
+
+    rest = items[detailed:]
+    if rest:
+        with st.expander(f"Ещё {len(rest)} программ с меньшим соответствием"):
+            for i, item in enumerate(rest, start=detailed + 1):
+                render_card(item, student, i, compact=True)
+
+
+# --- Точка входа ---
+
+
+def render_sidebar(health: dict, meta: dict) -> None:
+    with st.sidebar:
+        st.markdown("### НИР Matcher")
+        st.caption("Подбор научно-исследовательских программ")
+        st.divider()
+        st.markdown(
+            f"В каталоге **{health.get('programs', 0)}** программ "
+            f"и **{health.get('tags', 0)}** тегов."
+        )
+        st.caption(
+            "Процент соответствия рассчитывает обученная модель по вашему профилю: "
+            "уровень обучения, курс, средний балл и интересы."
+        )
+
+        with st.expander("Технические подробности"):
+            st.caption(f"Источник данных: {API_BASE}")
+            st.write(f"Ранжировщик: `{health.get('ranker', '—')}`")
+            info = api_get("/api/model/info")
+            if info and info.get("kind") == "ml":
+                m = info.get("metrics", {})
+                st.write(f"ROC-AUC: `{m.get('oof_auc', '—')}`")
+                st.write(f"F1: `{m.get('oof_f1', '—')}`")
+            elif info:
+                st.warning("Обученная модель не загружена.")
+            stats = api_get("/api/feedback/stats")
+            if stats:
+                st.write(f"Оценок собрано: `{stats['total']}`")
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title="НИР Matcher — подбор научных программ",
+        page_icon=None,
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
+    st.markdown(CSS, unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="nir-head">'
+        "<h1>НИР Matcher</h1>"
+        "<p>Подбор научно-исследовательских программ по вашему профилю. "
+        "Заполните анкету — сервис покажет, какие направления подходят вам больше всего.</p>"
+        "</div>",
+        unsafe_allow_html=True,
     )
 
     health = api_get("/api/health")
@@ -307,65 +506,23 @@ def main():
     if meta is None:
         st.stop()
 
-    students_data = api_get("/api/students")
-    if students_data is None:
-        st.stop()
-    students = students_data.get("items", [])
+    render_sidebar(health, meta)
 
-    init_state(students, meta)
-
-    st.sidebar.success(
-        f"Бэкенд OK · модель: **{health.get('ranker', '—')}** ({health.get('model_kind', '—')})"
-    )
-    st.sidebar.caption(
-        f"Программ: {health.get('programs', 0)} · тегов: {health.get('tags', 0)} · "
-        f"реальных учеников: {students_data.get('count', 0)}"
-    )
-    st.sidebar.caption(f"Источник данных: {students_data.get('source', '—')}")
-
-    with st.sidebar:
-        st.divider()
-        st.markdown("#### Модель и качество")
-        info = api_get("/api/model/info")
-        if info:
-            if info.get("kind") == "ml":
-                m = info.get("metrics", {})
-                st.write(
-                    f"OOF ROC-AUC: **{m.get('oof_auc', '—')}** · F1: **{m.get('oof_f1', '—')}**"
-                )
-                loo = m.get("neighbor_loo", {})
-                if loo:
-                    st.write(
-                        f"Соседи (leave-one-out): Recall@1 **{loo.get('neighbor_recall_at_1', '—')}** "
-                        f"· @3 **{loo.get('neighbor_recall_at_3', '—')}** "
-                        f"(случайный уровень {loo.get('baseline_random_at_1', '—')})"
-                    )
-                fi = m.get("feature_importance", {})
-                if fi:
-                    with st.expander("Важность признаков"):
-                        for name, v in sorted(fi.items(), key=lambda kv: -kv[1]):
-                            st.progress(min(v, 1.0), text=f"{name}: {v:.2f}")
-            else:
-                st.warning("Обученной модели нет — работает эвристика.")
-                st.code("python -m ml.train", language="bash")
-
-        stats = api_get("/api/feedback/stats")
-        if stats:
-            st.divider()
-            st.markdown("#### Обратная связь (Шаги 15–16)")
-            st.write(
-                f"Оценок: **{stats['total']}** (👍 {stats['relevant']} / 👎 {stats['irrelevant']})"
-            )
-
-    payload = render_form(meta, students)
+    payload = render_form(meta)
     if payload is not None:
-        with st.spinner("Считаем соответствие…"):
+        with st.spinner("Подбираем программы…"):
             resp, err = api_post("/api/match", payload)
         if err:
             st.error(err)
         else:
-            st.divider()
-            render_results(resp, payload["student"])
+            # Держим результат в состоянии сессии: иначе после клика по кнопке
+            # обратной связи страница перерисовывается и выдача исчезает.
+            st.session_state["result"] = resp
+            st.session_state["result_student"] = payload["student"]
+
+    if st.session_state.get("result"):
+        st.divider()
+        render_results(st.session_state["result"], st.session_state["result_student"])
 
 
 if __name__ == "__main__":
