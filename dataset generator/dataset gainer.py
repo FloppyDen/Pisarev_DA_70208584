@@ -94,12 +94,14 @@ def normalize_gpa_to_4(cgpa, scale):
     except (ValueError, TypeError):
         return None
 
+
 def safe_float(val, default=0.0):
     try:
         v = float(val)
         return default if np.isnan(v) else v
     except (ValueError, TypeError):
         return default
+
 
 def extract_student_skills(text_blob: str, all_valid_skills: list) -> list:
     text_lower = text_blob.lower()
@@ -164,9 +166,10 @@ def generate_dataset(
         gre_v = convert_gre(first.get("greV"), v_map, default_val=150.0)
         gre_norm = ((gre_q - 130) / 40.0 + (gre_v - 130) / 40.0) / 2.0
 
-        res_exp = float(first.get("researchExp", 0) or 0)
-        pubs = float(first.get("journalPubs", 0) or 0) + float(first.get("confPubs", 0) or 0)
-        admit_rate = float(group_df["admit"].mean())
+        res_exp = safe_float(first.get("researchExp"))
+        pubs = safe_float(first.get("journalPubs")) + safe_float(first.get("confPubs"))
+        admit_series = pd.to_numeric(group_df["admit"], errors="coerce").dropna()
+        admit_rate = float(admit_series.mean()) if not admit_series.empty else 0.5
 
         prog_str = str(first.get("program", "MS")).lower()
         if "phd" in prog_str:
@@ -231,7 +234,5 @@ def generate_dataset(
     print(f"Готово! Уникальных студентов: {len(df_students)} (students.csv)")
     print(f"Сгенерировано записей: {len(df_dataset)} (dataset.csv)")
     print("Баланс классов (label):\n", df_dataset["label"].value_counts(normalize=True).round(3))
-    print("Баланс классов (label):\n", df_dataset["label"].value_counts(normalize=True).round(3))
-
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
-generate_dataset("original_data.csv", "research.csv", "gre_conversion.csv", candidates_per_student=8)
+    os.chdir(r"C:\Users\New\Documents\diplom\dataset generator")
+    generate_dataset("original_data.csv", "research.csv", "gre_conversion.csv", candidates_per_student=8)
