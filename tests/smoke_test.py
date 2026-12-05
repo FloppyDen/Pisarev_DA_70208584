@@ -132,7 +132,29 @@ def main() -> int:
     fb = post("/api/feedback", {"program_id": top["program_id"], "relevant": True, "student": profile, "comment": "smoke"})
     check("оценка записана", fb.status_code == 200 and fb.json()["stats"]["total"] == before + 1)
 
-    print("\n8. Перезагрузка модели")
+    print("\n8. Управление данными и моделями (/api/admin)")
+    ov = requests.get(f"{BASE}/api/admin/overview", timeout=15).json()
+    check("overview отвечает", "active" in ov and "ranker" in ov, f"версий: {ov.get('versions')}")
+    ds = requests.get(f"{BASE}/api/admin/datasets", timeout=30).json()
+    pairs_files = [i for i in ds["items"] if i["kind"] == "pairs"]
+    check("датасеты найдены", len(ds["items"]) > 0, f"{len(ds['items'])} файлов")
+    check("есть хотя бы один файл с парами", len(pairs_files) > 0)
+
+    if pairs_files:
+        insp = post("/api/admin/datasets/inspect", {"path": pairs_files[0]["path"]}).json()
+        check("инспекция пар проходит", insp["ok"] is True, pairs_files[0]["path"])
+        check("позитивы посчитаны", insp["stats"].get("positives", 0) > 0, str(insp["stats"].get("positives")))
+
+    st_ = post("/api/admin/datasets/inspect", {"path": "ml/datasets/students.csv"}).json()
+    check("анкеты без label отбиваются", st_["ok"] is False and st_["kind"] == "students")
+
+    escape = post("/api/admin/datasets/inspect", {"path": "../../etc/passwd"})
+    check("путь вне проекта отбивается", escape.status_code == 400, str(escape.status_code))
+
+    mv = requests.get(f"{BASE}/api/admin/models", timeout=15).json()
+    check("список версий отвечает", "items" in mv and "active" in mv, f"версий: {len(mv['items'])}")
+
+    print("\n9. Перезагрузка модели")
     rl = post("/api/model/reload", {})
     check("reload → обученная модель", rl.status_code == 200 and rl.json()["ranker"] == "gradient-boosting-v1",
           str(rl.status_code))

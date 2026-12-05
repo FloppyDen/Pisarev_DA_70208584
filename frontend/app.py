@@ -22,11 +22,19 @@ students.csv здесь нет — это лицевая панель, и вну
 """
 
 import os
+import sys
+from pathlib import Path
 
 import requests
 import streamlit as st
 
-API_BASE = os.getenv("NIR_API_BASE", "http://localhost:8000")
+# Каталог фронтенда в sys.path: при `streamlit run` он там и так есть, а при
+# запуске из тестов и скриптов — нет.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# HTTP-клиент общий с админ-страницей: две копии обёрток разошлись бы по обработке
+# ошибок и таймаутам. Живёт в frontend/common.py.
+from common import API_BASE, api_get, api_post  # noqa: E402
 
 # Сколько отзывов считаем минимумом, чтобы переобучение что-то изменило.
 # Ориентир: в корпусе ~109 тыс. пар, поэтому первые сотни оценок тонут в шуме.
@@ -286,34 +294,7 @@ CSS = """
 
 
 # --- Работа с API ---
-
-
-@st.cache_data(ttl=300)
-def api_get(path: str):
-    try:
-        resp = requests.get(f"{API_BASE}{path}", timeout=10)
-        resp.raise_for_status()
-        return resp.json()
-    except requests.RequestException as exc:
-        st.error(
-            "Сервис подбора недоступен. Запустите backend: `python app.py api`.\n\n"
-            f"Техническая информация: {exc}"
-        )
-        return None
-
-
-def api_post(path: str, payload: dict):
-    try:
-        resp = requests.post(f"{API_BASE}{path}", json=payload, timeout=30)
-        if resp.status_code != 200:
-            try:
-                detail = resp.json().get("detail", resp.text)
-            except ValueError:
-                detail = resp.text
-            return None, f"Ошибка {resp.status_code}: {detail}"
-        return resp.json(), None
-    except requests.RequestException as exc:
-        return None, f"Сервис недоступен: {exc}"
+# api_get / api_post / API_BASE приходят из frontend/common.py — см. импорт выше.
 
 
 # --- Анкета ---

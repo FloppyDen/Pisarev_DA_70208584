@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, pipeline
+from . import admin, db, pipeline
 from .config import API_DESCRIPTION, API_TITLE, API_VERSION, METRICS_FILE, STUDENTS_CSV
 from .schemas import FeedbackRequest, MatchRequest, MatchResponse, TrainInfo
 from .services import neighbors, ranking
@@ -45,6 +45,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Управление данными и версиями моделей живёт отдельным роутером: маршрутов там
+# больше, чем во всём остальном API, и держать их здесь означало бы превратить
+# основной файл в свалку.
+app.include_router(admin.router)
 
 
 @app.get("/api/health", tags=["service"])

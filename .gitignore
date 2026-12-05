@@ -8,3 +8,6 @@ ml/datasets/students.csv
 .ipynb_checkpoints/
 .idea/
 .vscode/
+
+# данные, загруженные через веб-интерфейс
+ml/incoming/uploads/
