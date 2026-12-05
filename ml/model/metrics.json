@@ -1,24 +1,63 @@
 {
-  "dataset": "ml/incoming/pairs_adapted.csv (synthetic, kaggle_edulix_hybrid, score dropped)",
-  "pairs": 108960,
-  "students": 13620,
+  "pairs": 35000,
+  "students": 700,
   "programs": 50,
-  "positives": 18455,
-  "negatives": 90505,
-  "oof_auc": 0.9607,
-  "oof_average_precision": 0.8748,
-  "pool_auc_micro": 0.9353,
-  "pool_auc_macro": 0.8675,
-  "baseline_coverage_macro": 0.7995,
-  "baseline_random": 0.5,
-  "feature_importance": {
-    "req_coverage": 0.4315,
-    "tags_precision": 0.101,
-    "semantic_fallback": 0.0,
-    "gpa_margin": 0.3326,
-    "gpa_ok": 0.0755,
-    "year_norm": 0.0464,
-    "tier_ordinal": 0.013
+  "positives": 700,
+  "negatives": 34300,
+  "positives_per_student_mean": 1.0,
+  "positives_per_student_max": 1,
+  "duplicate_pairs": 0,
+  "sources": {
+    "canonical": 35000
   },
-  "note": "score-колонка исключена; метрика R@1 непригодна (мультиметка), используется pool AUC"
+  "dataset_source": "canonical",
+  "programs_csv": "C:\\Users\\New\\Downloads\\main nir macher\\nir-matcher-merged\\backend\\data\\programs.csv",
+  "cv_folds": [
+    {
+      "fold": 1,
+      "f1": 0.8611,
+      "auc": 0.999
+    },
+    {
+      "fold": 2,
+      "f1": 0.8662,
+      "auc": 0.9989
+    },
+    {
+      "fold": 3,
+      "f1": 0.8649,
+      "auc": 0.9987
+    },
+    {
+      "fold": 4,
+      "f1": 0.8929,
+      "auc": 0.9993
+    },
+    {
+      "fold": 5,
+      "f1": 0.8601,
+      "auc": 0.9988
+    }
+  ],
+  "oof_auc": 0.9989,
+  "oof_average_precision": 0.9445,
+  "oof_f1": 0.8689,
+  "feature_importance": {
+    "req_coverage": 0.0133,
+    "tags_precision": 0.9596,
+    "semantic_fallback": -0.0,
+    "gpa_margin": 0.0221,
+    "gpa_ok": 0.0,
+    "year_norm": 0.0032,
+    "tier_ordinal": 0.0018
+  },
+  "neighbor_loo": {
+    "students": 700,
+    "k": 10,
+    "neighbor_recall_at_1": 0.9786,
+    "neighbor_recall_at_3": 1.0,
+    "baseline_random_at_1": 0.1
+  },
+  "trained_at": "2026-12-05T17:55:28",
+  "model_name": "gradient-boosting-v1"
 }
