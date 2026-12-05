@@ -234,5 +234,5 @@ def generate_dataset(
     print(f"Готово! Уникальных студентов: {len(df_students)} (students.csv)")
     print(f"Сгенерировано записей: {len(df_dataset)} (dataset.csv)")
     print("Баланс классов (label):\n", df_dataset["label"].value_counts(normalize=True).round(3))
-    os.chdir(r"C:\Users\New\Documents\diplom\dataset generator")
-    generate_dataset("original_data.csv", "research.csv", "gre_conversion.csv", candidates_per_student=8)
+os.chdir(r"C:\Users\New\Documents\diplom\dataset generator")
+generate_dataset("original_data.csv", "research.csv", "gre_conversion.csv", candidates_per_student=8)
