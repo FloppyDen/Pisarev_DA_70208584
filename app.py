@@ -59,7 +59,7 @@ def run_api() -> None:
     """Запустить только backend (FastAPI)."""
     import uvicorn
 
-    print(f"▶ API:     http://{API_HOST}:{API_PORT}   (Swagger: /docs)")
+    print(f"API: http://{API_HOST}:{API_PORT} (Swagger: /docs)")
     uvicorn.run("backend.main:app", host=API_HOST, port=API_PORT, reload=False)
 
 
@@ -67,11 +67,11 @@ def run_ui() -> None:
     """Запустить только frontend (Streamlit)."""
     if not _port_open(API_HOST, API_PORT):
         print(
-            f"⚠️  API на {API_HOST}:{API_PORT} не отвечает — интерфейс покажет ошибку.\n"
+            f"API на {API_HOST}:{API_PORT} не отвечает; интерфейс покажет ошибку.\n"
             f"   Запустите в другом терминале: python app.py api"
         )
     env = {**os.environ, "NIR_API_BASE": os.getenv("NIR_API_BASE", f"http://{API_HOST}:{API_PORT}")}
-    print(f"▶ UI:      http://localhost:{UI_PORT}")
+    print(f"UI: http://localhost:{UI_PORT}")
     subprocess.run(
         [
             sys.executable, "-m", "streamlit", "run", str(ROOT / "frontend" / "app.py"),
@@ -97,11 +97,11 @@ def run_all() -> None:
     thread.start()
 
     if not _wait_for_port(API_HOST, API_PORT, timeout=30):
-        print("❌ API не поднялся за 30 с")
+        print("API не поднялся за 30 с")
         raise SystemExit(1)
 
-    print(f"▶ API:     http://{API_HOST}:{API_PORT}")
-    print(f"▶ UI:      http://localhost:{UI_PORT}")
+    print(f"API: http://{API_HOST}:{API_PORT}")
+    print(f"UI: http://localhost:{UI_PORT}")
     try:
         run_ui()
     finally:
@@ -127,7 +127,7 @@ def run_check() -> None:
         with urllib.request.urlopen(url, timeout=5) as resp:
             print(json.dumps(json.load(resp), ensure_ascii=False, indent=2))
     except Exception as exc:
-        print(f"❌ API недоступен ({exc}).\n   Запустите: python app.py api")
+        print(f"API недоступен ({exc}).\n   Запустите: python app.py api")
         raise SystemExit(1)
 
 
