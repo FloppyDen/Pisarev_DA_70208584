@@ -67,10 +67,11 @@ def profile_uuid(student: dict) -> str:
     return "fb-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
 
-def read_feedback(path: Path) -> tuple[list[dict], int]:
+def read_feedback(path: Path, skip_comments: set[str] | None = None) -> tuple[list[dict], int]:
     """Читает jsonl, возвращает записи и число битых строк."""
     records: list[dict] = []
     broken = 0
+    skip = skip_comments or set()
     if not path.exists():
         return records, broken
 
@@ -87,6 +88,11 @@ def read_feedback(path: Path) -> tuple[list[dict], int]:
 
             student = row.get("student") or {}
             if not row.get("program_id") or not student.get("program_tags"):
+                broken += 1
+                continue
+            # Проверочные прогоны помечаются комментарием (smoke и подобные).
+            # Такие записи — не мнение человека, и учиться на них нельзя.
+            if str(row.get("comment", "")).strip().lower() in skip:
                 broken += 1
                 continue
             records.append(row)
@@ -187,10 +193,14 @@ def main() -> None:
                     help="базовый датасет, с которым склеить отзывы")
     ap.add_argument("--weight", type=float, default=5.0,
                     help="вес пары из отзыва (по умолчанию 5.0)")
+    ap.add_argument("--skip-comment", default="smoke",
+                    help="комментарии-маркеры проверочных прогонов, через запятую "
+                         "(по умолчанию 'smoke'; пустая строка — не фильтровать)")
     args = ap.parse_args()
 
+    skip = {c.strip().lower() for c in args.skip_comment.split(",") if c.strip()}
     fb_path = Path(args.feedback)
-    records, broken = read_feedback(fb_path)
+    records, broken = read_feedback(fb_path, skip)
 
     total_raw = 0
     if fb_path.exists():
